@@ -1,7 +1,7 @@
 // Runs the viaframe command line with these arguments, from this folder (viaframe/).
 //   node scripts/viaframe.mjs pkg test .
 // The viaframe command line isn't on npm: set VIAFRAME to its bin/viaframe.mjs (from a checkout of
-// johnhenry/viaframe), or have `viaframe` on the PATH.
+// johnhenry/mallory), or have `viaframe` on the PATH.
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

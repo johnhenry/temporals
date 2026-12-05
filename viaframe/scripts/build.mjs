@@ -12,7 +12,7 @@
 //   node scripts/build.mjs --check   fail if the package file is out of date (writes only panes/)
 //
 // The viaframe command line isn't on npm: set VIAFRAME to its bin/viaframe.mjs (from a checkout of
-// johnhenry/viaframe), or have `viaframe` on the PATH.
+// johnhenry/mallory), or have `viaframe` on the PATH.
 import { build } from "esbuild";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
