@@ -1,4 +1,4 @@
-# @johnhenry/temporals-viaframe
+# @johnhenry/temporals-mallory
 
 Calendar and duration panes for [mallory](https://mallory.johnhenry.me), the spatial JavaScript notebook, made from [`@johnhenry/temporals`](https://github.com/johnhenry/temporals). It is a mallory **pane package**: data, not code that runs on mallory's page. Each pane is a function canvas that runs in mallory's sandbox like any other pane, and nothing is fetched or sent: every pane computes its answer offline.
 
@@ -17,7 +17,7 @@ Every pane returns plain data (strings, numbers, booleans, lists), so its output
 
 ## Install it in mallory
 
-"Pane packages…" → **Install a pane package from npm or a URL…**, and type `@johnhenry/temporals-viaframe`. mallory asks before it reaches the CDN (jsDelivr) and shows the review: each pane's signature, code and tests ("run its tests" runs them in a sandbox of their own, with no network). After you install it, its panes are at the end of "+ add".
+"Pane packages…" → **Install a pane package from npm or a URL…**, and type `@johnhenry/temporals-mallory`. mallory asks before it reaches the CDN (jsDelivr) and shows the review: each pane's signature, code and tests ("run its tests" runs them in a sandbox of their own, with no network). After you install it, its panes are at the end of "+ add".
 
 ## How the panes carry the library
 
@@ -25,18 +25,18 @@ A pane package can't import a module, and its panes can't share code. Each pane'
 
 ## Developing
 
-Everything is built from `src/panes.mjs` (each pane's inputs, code and tests) and `src/lib.ts`, with `viaframe-package.yaml` for the titles, descriptions and icons. The mallory command line isn't on npm yet: set `VIAFRAME` to `bin/viaframe.mjs` in a checkout of mallory (or put `viaframe` on the PATH). From this folder, after `npm ci` at the repository root:
+Everything is built from `src/panes.mjs` (each pane's inputs, code and tests) and `src/lib.ts`, with `mallory-package.yaml` for the titles, descriptions and icons. The mallory command line isn't on npm yet: set `MALLORY_BIN` to `bin/mallory.mjs` in a checkout of mallory (or put `mallory` on the PATH). From this folder, after `npm ci` at the repository root:
 
 ```sh
-export VIAFRAME=~/src/viaframe/bin/viaframe.mjs
+export MALLORY_BIN=~/src/mallory/bin/mallory.mjs
 npm run build   # bundle the library, write panes/ (ignored by git), mallory pkg pack
 npm run check   # the package file is up to date, and mallory pkg check --strict
 npm test        # mallory pkg test: every pane's tests in the review's sandbox
 ```
 
-The repository's own `npm test` also runs every pane's tests and the adapter's (`test/viaframe-panes.test.ts`), without viaframe.
+The repository's own `npm test` also runs every pane's tests and the adapter's (`test/mallory-panes.test.ts`), without mallory.
 
-To publish: bump `version` here, `npm run build`, sign it if you have a key (`node scripts/viaframe.mjs pkg sign . --key <key file>`, then publish the key's fingerprint here), `npm run check && npm test`, then `npm publish` from this folder. Keep pane ids and input names stable across versions: canvases find a pane by package name and id, and wires by input name.
+To publish: bump `version` here, `npm run build`, sign it if you have a key (`node scripts/mallory.mjs pkg sign . --key <key file>`, then publish the key's fingerprint here), `npm run check && npm test`, then `npm publish` from this folder. Keep pane ids and input names stable across versions: canvases find a pane by package name and id, and wires by input name.
 
 ## Limitations
 

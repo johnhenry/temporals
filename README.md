@@ -329,7 +329,7 @@ it lives in a separate extension that wraps `temporals`.
 
 ## mallory panes
 
-[`viaframe/`](viaframe) is a separate npm package, **`@johnhenry/temporals-viaframe`**: a
+[`mallory/`](mallory) is a separate npm package, **`@johnhenry/temporals-mallory`**: a
 [mallory](https://mallory.johnhenry.me) pane package with six panes built on this library — working
 hours (open now? next opening), business time between two moments, adding business days over
 holidays, durations in words, relative time, and RRULE occurrences. It isn't part of this package's
@@ -368,12 +368,12 @@ Being upfront about the edges:
   serialize the source instead — cron string, `formatRule(rule)`, or `.ics`.
 - The reference **scheduler** ([`examples/scheduler`](examples/scheduler)) is a
   demo, not a durable/clustered job runner.
-- **The mallory panes** (`@johnhenry/temporals-viaframe`) cover working hours,
+- **The mallory panes** (`@johnhenry/temporals-mallory`) cover working hours,
   business time and days, durations in words, relative time and RRULE
   occurrences, not the whole API (no cron, intervals, ranges or `.ics`). Each
   pane carries a bundled copy of the library at the version it was built from,
   so a fix here reaches mallory only with a new version of that package. Their
-  own limits are in [`viaframe/README.md`](viaframe/README.md#limitations).
+  own limits are in [`mallory/README.md`](mallory/README.md#limitations).
 
 ## Family
 

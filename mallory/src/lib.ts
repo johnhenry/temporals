@@ -1,4 +1,4 @@
-// The part of @johnhenry/temporals the viaframe panes use, plus the small adapter that turns a pane's
+// The part of @johnhenry/temporals the mallory panes use, plus the small adapter that turns a pane's
 // parameters (JSON: strings, numbers, lists) into Temporal values and back. scripts/build.mjs bundles
 // this file, with temporal-polyfill as the fallback for a runtime without a native Temporal, into one
 // script that every pane's code carries (a pane package can't import a module or share code between

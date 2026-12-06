@@ -1,7 +1,7 @@
-// The panes of @johnhenry/temporals-viaframe. scripts/build.mjs turns each into a function canvas
-// (panes/<id>.viaframe.json: one input pane per parameter, and one eval pane, `result`, whose named
-// outputs are the pane's outputs), appends the bundled library to its code, and runs `viaframe pkg pack`.
-// The titles, descriptions and icons are in ../viaframe-package.yaml.
+// The panes of @johnhenry/temporals-mallory. scripts/build.mjs turns each into a function canvas
+// (panes/<id>.mallory.json: one input pane per parameter, and one eval pane, `result`, whose named
+// outputs are the pane's outputs), appends the bundled library to its code, and runs `mallory pkg pack`.
+// The titles, descriptions and icons are in ../mallory-package.yaml.
 //
 // In `code`, `T` is the library (src/lib.ts): the parts of @johnhenry/temporals the panes use, plus the
 // adapter that reads a pane's parameters. Every output is plain data.
