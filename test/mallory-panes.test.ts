@@ -1,13 +1,13 @@
-// The viaframe pane package (viaframe/): its adapter (viaframe/src/lib.ts) and every pane's own tests,
-// run here without viaframe. Each pane's code is called the way viaframe calls an eval pane in function
+// The mallory pane package (mallory/): its adapter (mallory/src/lib.ts) and every pane's own tests,
+// run here without mallory. Each pane's code is called the way mallory calls an eval pane in function
 // mode (an async function of its inputs), with the library as `T`, and each test's `expect` is checked.
-// viaframe's own review (`viaframe pkg test`, in viaframe/) runs the same tests in its sandbox; this
-// keeps them in the library's gate, where the viaframe command line isn't installed.
+// mallory's own review (`mallory pkg test`, in mallory/) runs the same tests in its sandbox; this
+// keeps them in the library's gate, where the mallory command line isn't installed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import * as T from "../viaframe/src/lib.js";
+import * as T from "../mallory/src/lib.js";
 // @ts-expect-error: plain JavaScript data, no declarations
-import { PANES } from "../viaframe/src/panes.mjs";
+import { PANES } from "../mallory/src/panes.mjs";
 
 type Input = { name: string; value: unknown };
 type PaneTest = { name: string; inputs?: Record<string, unknown>; expect: Record<string, unknown> };
@@ -24,7 +24,7 @@ async function runPane(pane: Pane, inputs: Record<string, unknown> = {}): Promis
 
 for (const pane of PANES as Pane[]) {
   for (const t of pane.tests) {
-    test(`viaframe pane ${pane.id}: ${t.name}`, async () => {
+    test(`mallory pane ${pane.id}: ${t.name}`, async () => {
       const result = await runPane(pane, t.inputs);
       assert.deepEqual(Object.keys(result).sort(), [...pane.outputs].sort(), "returns exactly its outputs");
       for (const [key, want] of Object.entries(t.expect)) {
@@ -35,7 +35,7 @@ for (const pane of PANES as Pane[]) {
   }
 }
 
-test("viaframe adapter: zoned reads offsets, bracketed zones, wall-clock times and epoch milliseconds", () => {
+test("mallory adapter: zoned reads offsets, bracketed zones, wall-clock times and epoch milliseconds", () => {
   assert.equal(T.iso(T.zoned("2026-10-23T18:00:00Z", "America/New_York")), "2026-10-23T14:00:00-04:00[America/New_York]");
   assert.equal(T.iso(T.zoned("2026-10-23T09:00:00+02:00[Europe/Paris]", "UTC")), "2026-10-23T07:00:00+00:00[UTC]");
   assert.equal(T.iso(T.zoned("2026-10-23T09:00", "Asia/Tokyo")), "2026-10-23T09:00:00+09:00[Asia/Tokyo]");
@@ -43,7 +43,7 @@ test("viaframe adapter: zoned reads offsets, bracketed zones, wall-clock times a
   assert.throws(() => T.zoned("", "UTC"), /no time given/);
 });
 
-test("viaframe adapter: durations from milliseconds, ISO and shorthand", () => {
+test("mallory adapter: durations from milliseconds, ISO and shorthand", () => {
   assert.equal(T.duration(5400000).toString(), "PT1H30M");
   assert.equal(T.duration("90061000").toString(), "P1DT1H1M1S");
   assert.equal(T.duration("pt2h").toString(), "PT2H");
@@ -54,7 +54,7 @@ test("viaframe adapter: durations from milliseconds, ISO and shorthand", () => {
   assert.equal(T.words(93784000, { largestUnit: "hour" }), "26 hours, 3 minutes, 4 seconds");
 });
 
-test("viaframe adapter: holiday specs and weekdays", () => {
+test("mallory adapter: holiday specs and weekdays", () => {
   const D = (s: string) => T.Temporal().PlainDate.from(s);
   const us = T.businessCalendar({ holidays: ["us-federal"] });
   assert.equal(us.isBusinessDay(D("2026-11-26")), false); // Thanksgiving

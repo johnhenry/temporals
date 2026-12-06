@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Renamed: the viaframe pane package is now `@johnhenry/temporals-mallory` (folder `mallory/`, still 0.1.0), after the app's rename from viaframe to mallory. The package file is `temporals-mallory.mallory-pkg.json`, the manifest `mallory-package.yaml`, the `package.json` field `mallory`, the CLI wrapper `scripts/mallory.mjs`, and the build reads `MALLORY_BIN` (the old `VIAFRAME` still works, with a deprecation note). `@johnhenry/temporals-viaframe` is deprecated in favour of it.
 - New: [`viaframe/`](viaframe), a separate npm package, `@johnhenry/temporals-viaframe` 0.1.0:
   a viaframe pane package with six panes built on this library (working hours, business time
   between two moments, add business days, duration in words, relative time, next RRULE
