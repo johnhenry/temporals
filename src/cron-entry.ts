@@ -3,8 +3,8 @@ import { Schedule } from "./schedule.js";
 import { cronOccurrences, parseCron, type CronOptions } from "./cron.js";
 
 /**
- * Public entry for the `temporals/cron` subpath. Cron lives here — separate from
- * the core `temporals` entry — so the core stays free of the cron parser.
+ * Public entry for the `@johnhenry/temporals/cron` subpath. Cron lives here — separate from
+ * the core `@johnhenry/temporals` entry — so the core stays free of the cron parser.
  */
 
 export { cron, parseCron, type CronOptions, type ParsedCron, type Field, type DayField } from "./cron.js";
@@ -16,7 +16,7 @@ export { describeCron, cronToRule, ruleToCron, ruleToCronDetailed, type RuleToCr
  * core depending on cron.
  *
  * ```ts
- * import { cronSchedule } from "temporals/cron";
+ * import { cronSchedule } from "@johnhenry/temporals/cron";
  * cronSchedule("0 9 * * 1-5", { timeZone: "America/New_York" }).nextN(now, 3);
  * ```
  */
