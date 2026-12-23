@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- New: `startOf` / `endOf` / `truncate` accept the units `"fiscalYear"` and `"fiscalQuarter"`
+  with a `fiscalStartMonth` option (1-12, default 1): `startOf(date, "fiscalYear", { fiscalStartMonth: 10 })`
+  is the 1 October on or before `date`, and `endOf` is the exclusive end (the next fiscal year's
+  or quarter's start), the same buckets `fiscalYearOf` / `fiscalQuarterOf` label. Works on
+  `PlainDate`, `PlainDateTime`, `ZonedDateTime` (DST-aware start of day) and `PlainYearMonth`.
+  Throws `RangeError` for a `fiscalStartMonth` outside 1-12 or a year that does not have 12
+  months, and `TypeError` for a `PlainTime` or `Instant`. Exports the `CalendarUnitOptions`
+  type. (#21)
+- Fix: `startOf(yearMonth, "month")` and `endOf(yearMonth, "month")` threw a `TypeError` for a
+  `PlainYearMonth`. They now return that month and the next one.
 - Fix (`./ics`): `fromICS` kept only the last `EXDATE` / `RDATE` line of an event. Every
   line is now collected, so files that write one exclusion per line expand correctly.
 - Fix (`./ics`): properties of a component nested in a `VEVENT` (a `VALARM`'s `UID`,

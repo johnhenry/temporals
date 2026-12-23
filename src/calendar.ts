@@ -10,7 +10,9 @@ import { add, kindOf, weekdayNumber } from "./internal.js";
 
 export type CalendarUnit =
   | "year"
+  | "fiscalYear"
   | "quarter"
+  | "fiscalQuarter"
   | "month"
   | "week"
   | "day"
@@ -36,11 +38,45 @@ function hasTime(k: ReturnType<typeof kindOf>): boolean {
   return k === "datetime" || k === "zoneddatetime" || k === "time";
 }
 
-/** Start of the calendar/clock unit containing `point`. */
+/** Options for {@link startOf} / {@link endOf} / {@link truncate}. */
+export interface CalendarUnitOptions {
+  /** First day of the week for the `"week"` unit. Default `"MO"`. */
+  weekStart?: Weekday;
+  /**
+   * Month (1–12) in which the fiscal year starts, for the `"fiscalYear"` and
+   * `"fiscalQuarter"` units. Default 1 (the calendar year). Same meaning as the
+   * `startMonth` argument of {@link fiscalYearOf} / {@link fiscalQuarterOf}.
+   */
+  fiscalStartMonth?: number;
+}
+
+/**
+ * Number of whole months from the start of the fiscal year to the month of
+ * `p` (0–11). Fiscal units assume 12-month years, like `fiscalYearOf`.
+ */
+function fiscalMonthIndex(point: TemporalPoint, k: ReturnType<typeof kindOf>, unit: string, startMonth: number): number {
+  if (k === "time" || k === "instant") {
+    throw new TypeError(`temporals: startOf("${unit}") is not defined for ${k}`);
+  }
+  if (!Number.isInteger(startMonth) || startMonth < 1 || startMonth > 12) {
+    throw new RangeError(`temporals: fiscalStartMonth must be an integer from 1 to 12, got ${startMonth}`);
+  }
+  assertTwelveMonths(point, `startOf("${unit}")`);
+  return ((point as unknown as { month: number }).month - startMonth + 12) % 12;
+}
+
+/**
+ * Start of the calendar/clock unit containing `point`.
+ *
+ * `"fiscalYear"` and `"fiscalQuarter"` use `opts.fiscalStartMonth`: the fiscal
+ * year starts on day 1 of that month, and fiscal quarters are the four
+ * three-month blocks counted from it (the same buckets `fiscalYearOf` and
+ * `fiscalQuarterOf` label).
+ */
 export function startOf<T extends TemporalPoint>(
   point: T,
   unit: CalendarUnit,
-  opts: { weekStart?: Weekday } = {},
+  opts: CalendarUnitOptions = {},
 ): T {
   const k = kindOf(point);
   const p = point as unknown as AnyPoint;
@@ -56,12 +92,22 @@ export function startOf<T extends TemporalPoint>(
   switch (unit) {
     case "year":
       return toDayStart(p.with({ month: 1, day: 1 }));
+    case "fiscalYear":
+    case "fiscalQuarter": {
+      const index = fiscalMonthIndex(point, k, unit, opts.fiscalStartMonth ?? 1);
+      const back = unit === "fiscalYear" ? index : index % 3;
+      // Go to day 1 first, so stepping back whole months cannot clamp the day.
+      // (A PlainYearMonth has no day to reset.)
+      const first = k === "yearmonth" ? p : p.with({ day: 1 });
+      return toDayStart(back === 0 ? first : first.subtract({ months: back }));
+    }
     case "quarter": {
       const q = Math.floor((p.month - 1) / 3);
       return toDayStart(p.with({ month: q * 3 + 1, day: 1 }));
     }
     case "month":
-      return toDayStart(p.with({ day: 1 }));
+      // A PlainYearMonth is already the start of its month (and has no day to set).
+      return toDayStart(k === "yearmonth" ? p : p.with({ day: 1 }));
     case "week": {
       if (k === "time" || k === "yearmonth") {
         throw new TypeError(`temporals: startOf("week") is not defined for ${k}`);
@@ -88,7 +134,9 @@ export const truncate = startOf;
 
 const UNIT_STEP: Record<CalendarUnit, object> = {
   year: { years: 1 },
+  fiscalYear: { years: 1 },
   quarter: { months: 3 },
+  fiscalQuarter: { months: 3 },
   month: { months: 1 },
   week: { weeks: 1 },
   day: { days: 1 },
@@ -104,7 +152,7 @@ const UNIT_STEP: Record<CalendarUnit, object> = {
 export function endOf<T extends TemporalPoint>(
   point: T,
   unit: CalendarUnit,
-  opts: { weekStart?: Weekday } = {},
+  opts: CalendarUnitOptions = {},
 ): T {
   return add(startOf(point, unit, opts), UNIT_STEP[unit]);
 }
