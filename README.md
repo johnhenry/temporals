@@ -301,7 +301,8 @@ slots.sort((a, b) => a.latestLocalHour - b.latestLocalHour); // "not too late fo
 
 Holiday rules reuse the same nth-weekday logic as RRULE (Thanksgiving *is*
 `nthWeekdayHoliday(11, "TH", 4)`); `easterHoliday(-2)` is Good Friday. `observed`
-supports `"us"` / `"uk"` weekend-shift styles. `meetingSlots` is the availability
+supports `"us"` / `"uk"` weekend-shift styles. Ready-made sets: `usFederalHolidays()`
+and `ukBankHolidays()` (England and Wales, with substitute days). `meetingSlots` is the availability
 substrate — it hands you `localStarts` / `earliestLocalHour` / `latestLocalHour`
 per slot so *ranking* is trivial, but the ranking *policy* is yours.
 
@@ -397,6 +398,10 @@ Being upfront about the edges:
 - **`meetingSlots` finds availability, not the *optimal* time.** It returns the
   windows when everyone is free; scoring by preference, timezone fairness, or
   fragmentation is a solver concern left to the caller.
+- **`ukBankHolidays()` is England and Wales only, and rule-based.** Scotland and
+  Northern Ireland are not available yet (asking for them throws `RangeError`),
+  and one-off days set by proclamation (for example in 2002, 2012, 2020, 2022
+  and 2023) are not included; add those as your own `fixedHoliday` rules.
 - **Conflict resolution is out of scope.** `conflicts()` detects overlapping
   bookings; coalescing, first-fit placement, and priority policy stay app-level.
 - **`.ics` is a subset.** `fromICS` reads `VEVENT`s only, and from each one only
