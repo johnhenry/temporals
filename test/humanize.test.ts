@@ -99,3 +99,34 @@ test("humanizeDuration: sub-second precision is opt-in", () => {
   assert.equal(humanizeDuration(Dur({ nanoseconds: 0 }), { precision: "nanosecond" }), "0 seconds");
   assert.equal(humanizeDuration(Dur({ nanoseconds: 0 }), { precision: "millisecond", short: true }), "0s");
 });
+
+test("humanizeDuration: a zero duration with a locale does not throw", () => {
+  assert.equal(humanizeDuration(Dur({ seconds: 0 }), { locale: "en" }), humanizeDuration(Dur({ seconds: 0 })));
+  assert.equal(humanizeDuration(Dur({ seconds: 0 }), { locale: "en", short: true }), "0s");
+  // Sub-second only, at the default precision, also renders as zero.
+  assert.equal(humanizeDuration(Dur({ milliseconds: 500 }), { locale: "en" }), "0 seconds");
+  assert.equal(typeof humanizeDuration(Dur({ seconds: 0 }), { locale: "fr" }), "string");
+});
+
+test("parseDuration: rejects input it cannot read in full", () => {
+  assert.throws(() => parseDuration("1h30"), /could not parse/);
+  assert.throws(() => parseDuration("90 sec, banana"), /could not parse/);
+  assert.throws(() => parseDuration("1h banana 30m"), /could not parse/);
+  assert.throws(() => parseDuration("5 bananas"), /unknown duration unit/);
+  assert.throws(() => parseDuration(""), /could not parse/);
+  assert.throws(
+    () => parseDuration("1.5h"),
+    (err: unknown) => err instanceof RangeError && /whole number/.test((err as Error).message),
+  );
+});
+
+test("parseDuration: unit words and separators", () => {
+  assert.equal(parseDuration("90 seconds").seconds, 90);
+  assert.equal(parseDuration("2 hours, 3 minutes").toString(), "PT2H3M");
+  assert.equal(parseDuration("1 hour and 30 min").toString(), "PT1H30M");
+  assert.equal(parseDuration("10 milliseconds").milliseconds, 10);
+  assert.equal(parseDuration("3 months 2 weeks 1 day").toString(), "P3M2W1D");
+  assert.equal(parseDuration("1H 30M").toString(), "PT1H30M");
+  assert.equal(parseDuration("-5m").minutes, -5);
+  assert.equal(parseDuration("1.0h").hours, 1);
+});

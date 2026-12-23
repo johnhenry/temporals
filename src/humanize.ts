@@ -5,7 +5,7 @@ import { getTemporal } from "./temporal.js";
 
 /**
  * Duration humanising, relative-time formatting, and shorthand parsing.
- * Public entry for the `temporals/humanize` subpath.
+ * Public entry for the `@johnhenry/temporals/humanize` subpath.
  */
 
 const FIELDS: [string, string, string][] = [
@@ -45,7 +45,7 @@ export interface HumanizeOptions {
 
 type DurationFormatCtor = new (
   locales?: string | string[],
-  options?: { style?: "long" | "short" | "narrow" | "digital" },
+  options?: { style?: "long" | "short" | "narrow" | "digital"; secondsDisplay?: "always" | "auto" },
 ) => { format(input: Record<string, number>): string };
 
 /**
@@ -70,7 +70,11 @@ export function humanizeDuration(duration: Temporal.Duration, opts: HumanizeOpti
       input[field] = v;
       if (++kept >= max) break;
     }
-    return new DF(locale, { style: short ? "narrow" : "long" }).format(input);
+    const style = short ? "narrow" : "long";
+    // Nothing to show (a zero duration, or only parts below `precision`):
+    // Intl.DurationFormat rejects an empty record, so ask for "0 seconds".
+    if (kept === 0) return new DF(locale, { style, secondsDisplay: "always" }).format({ seconds: 0 });
+    return new DF(locale, { style }).format(input);
   }
 
   const parts: string[] = [];
@@ -159,32 +163,44 @@ export function fromNow<T extends TemporalPoint>(point: T, opts?: RelativeOption
   return formatRelative(nowLike(point), point, opts);
 }
 
-const DURATION_UNITS: Record<string, string> = {
-  y: "years",
-  mo: "months",
-  w: "weeks",
-  d: "days",
-  h: "hours",
-  m: "minutes",
-  s: "seconds",
-  ms: "milliseconds",
-};
+const DURATION_UNITS: Record<string, string> = {};
+for (const [field, names] of [
+  ["years", "y yr yrs year years"],
+  ["months", "mo mos month months"],
+  ["weeks", "w wk wks week weeks"],
+  ["days", "d day days"],
+  ["hours", "h hr hrs hour hours"],
+  ["minutes", "m min mins minute minutes"],
+  ["seconds", "s sec secs second seconds"],
+  ["milliseconds", "ms msec msecs millisecond milliseconds"],
+] as const) {
+  for (const name of names.split(" ")) DURATION_UNITS[name] = field;
+}
 
 /**
  * Parse a shorthand duration string (`"1h30m"`, `"2d"`, `"1h 30m 15s"`) into a
- * `Temporal.Duration`. Units: `y mo w d h m s ms` (`m` = minutes, `mo` = months).
+ * `Temporal.Duration`. Units: `y mo w d h m s ms` (`m` = minutes, `mo` = months),
+ * or their English words (`"90 seconds"`, `"2 hours, 3 minutes"`). Parts may be
+ * separated by spaces, commas or `and`. The whole string must be made of such
+ * parts with whole-number values; anything else throws a `RangeError`.
  */
 export function parseDuration(text: string): Temporal.Duration {
   const fields: Record<string, number> = {};
-  const re = /(-?\d+(?:\.\d+)?)\s*(mo|ms|[ywdhms])/gi;
+  const re = /\s*(?:and\b\s*)?(-?\d+(?:\.\d+)?)\s*([a-z]+)\s*,?/giy;
   let match: RegExpExecArray | null;
-  let matched = false;
+  let end = 0;
   while ((match = re.exec(text)) !== null) {
-    matched = true;
+    end = re.lastIndex;
     const unit = DURATION_UNITS[match[2]!.toLowerCase()];
     if (!unit) throw new RangeError(`temporals: unknown duration unit "${match[2]}"`);
-    fields[unit] = (fields[unit] ?? 0) + Number(match[1]);
+    const n = Number(match[1]);
+    if (!Number.isInteger(n)) {
+      throw new RangeError(`temporals: duration values must be whole numbers ("${match[1]}${match[2]}")`);
+    }
+    fields[unit] = (fields[unit] ?? 0) + n;
   }
-  if (!matched) throw new RangeError(`temporals: could not parse duration "${text}"`);
+  if (end === 0 || text.slice(end).trim() !== "") {
+    throw new RangeError(`temporals: could not parse duration "${text}"`);
+  }
   return getTemporal().Duration.from(fields);
 }
