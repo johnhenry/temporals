@@ -49,7 +49,11 @@ export interface RecurRule<T extends TemporalPoint = TemporalPoint> {
   byYearDay?: number[];
   /** Days of month (1–31, or negative from month end). */
   byMonthDay?: number[];
-  /** Weekdays, optionally with an ordinal (`"TU"` or `{ weekday: "TU", nth: 2 }`). */
+  /**
+   * Weekdays, optionally with an ordinal (`"TU"` or `{ weekday: "TU", nth: 2 }`).
+   * The ordinal counts within the month for MONTHLY, and for YEARLY with
+   * `byMonth`; for YEARLY without `byMonth` it counts within the year.
+   */
   byWeekday?: WeekdaySpec[];
   /** Hours of day (0–23) to expand to. */
   byHour?: number[];
@@ -298,6 +302,29 @@ function periodCandidates(
           .sort((a, b) => cmp(a, b));
       }
 
+      // RFC 5545 section 3.3.10: without BYMONTH, a numbered BYDAY in a YEARLY rule
+      // counts within the year (`20MO` is the 20th Monday of the year), not
+      // within each month. Un-numbered weekdays still mean every such weekday.
+      if (hasWD && !byMonth && byWeekday!.some((w) => w.nth !== undefined)) {
+        const total = anchor.daysInYear;
+        const picked = new Map<string, PlainDate>();
+        for (const { wd, nth } of byWeekday!) {
+          const firstOffset = (wd - anchor.dayOfWeek + 7) % 7;
+          const occurrences = Math.floor((total - 1 - firstOffset) / 7) + 1;
+          let indexes: number[];
+          if (nth === undefined) indexes = intRange(0, occurrences - 1);
+          else if (nth > 0) indexes = [nth - 1];
+          else indexes = [occurrences + nth];
+          for (const i of indexes) {
+            if (!Number.isInteger(i) || i < 0 || i >= occurrences) continue;
+            const d = anchor.add({ days: firstOffset + i * 7 });
+            if (hasMD && !byMonthDay!.some((md) => resolveMonthDay(md, d.daysInMonth) === d.day)) continue;
+            picked.set(key(d), d);
+          }
+        }
+        return [...picked.values()].sort((a, b) => cmp(a, b));
+      }
+
       // Calendar-aware month span (Hebrew leap years have 13 months, etc.).
       const monthsInYear = anchor.monthsInYear;
       const months = byMonth ?? (hasMD || hasWD ? intRange(1, monthsInYear) : [ref.month]);
@@ -444,6 +471,17 @@ function validate(rule: RecurRule): void {
   }
   if (rule.interval !== undefined && (!Number.isInteger(rule.interval) || rule.interval < 1)) {
     throw new RangeError("temporals: recur() interval must be a positive integer");
+  }
+  if (rule.count !== undefined && Number.isNaN(rule.count)) {
+    throw new RangeError("temporals: recur() count must be a number");
+  }
+  // These parts have no meaning at these frequencies (RFC 5545 section 3.3.10) and
+  // used to be dropped without notice.
+  if (rule.byMonthDay?.length && rule.freq === "weekly") {
+    throw new RangeError("temporals: BYMONTHDAY is not valid with FREQ=WEEKLY");
+  }
+  if (rule.byYearDay?.length && (rule.freq === "weekly" || rule.freq === "monthly")) {
+    throw new RangeError(`temporals: BYYEARDAY is not valid with FREQ=${FREQ_TO_STR[rule.freq]}`);
   }
 }
 
@@ -682,8 +720,18 @@ function parseWeekday(token: string): WeekdaySpec {
   return m[1] ? { weekday, nth: Number(m[1]) } : weekday;
 }
 
-function intList(value: string): number[] {
-  return value.split(",").map((s) => Number(s.trim()));
+function intList(name: string, value: string): number[] {
+  return value.split(",").map((s) => {
+    const t = s.trim();
+    if (!/^[+-]?\d+$/.test(t)) throw new RangeError(`temporals: invalid ${name} value "${value}"`);
+    return Number(t);
+  });
+}
+
+/** A non-negative integer (COUNT, INTERVAL); anything else is rejected, not coerced to NaN. */
+function uint(name: string, value: string): number {
+  if (!/^\d+$/.test(value)) throw new RangeError(`temporals: invalid ${name} value "${value}"`);
+  return Number(value);
 }
 
 /**
@@ -712,10 +760,10 @@ export function ruleFromString<T extends TemporalPoint>(rrule: string, dtstart: 
         break;
       }
       case "INTERVAL":
-        rule.interval = Number(value);
+        rule.interval = uint("INTERVAL", value);
         break;
       case "COUNT":
-        rule.count = Number(value);
+        rule.count = uint("COUNT", value);
         break;
       case "UNTIL": {
         if (dtstart == null) {
@@ -739,31 +787,31 @@ export function ruleFromString<T extends TemporalPoint>(rrule: string, dtstart: 
         break;
       }
       case "BYMONTH":
-        rule.byMonth = intList(value);
+        rule.byMonth = intList("BYMONTH", value);
         break;
       case "BYWEEKNO":
-        rule.byWeekNo = intList(value);
+        rule.byWeekNo = intList("BYWEEKNO", value);
         break;
       case "BYYEARDAY":
-        rule.byYearDay = intList(value);
+        rule.byYearDay = intList("BYYEARDAY", value);
         break;
       case "BYMONTHDAY":
-        rule.byMonthDay = intList(value);
+        rule.byMonthDay = intList("BYMONTHDAY", value);
         break;
       case "BYDAY":
         rule.byWeekday = value.split(",").map(parseWeekday);
         break;
       case "BYHOUR":
-        rule.byHour = intList(value);
+        rule.byHour = intList("BYHOUR", value);
         break;
       case "BYMINUTE":
-        rule.byMinute = intList(value);
+        rule.byMinute = intList("BYMINUTE", value);
         break;
       case "BYSECOND":
-        rule.bySecond = intList(value);
+        rule.bySecond = intList("BYSECOND", value);
         break;
       case "BYSETPOS":
-        rule.bySetPos = intList(value);
+        rule.bySetPos = intList("BYSETPOS", value);
         break;
       case "WKST":
         rule.weekStart = value.toUpperCase() as Weekday;

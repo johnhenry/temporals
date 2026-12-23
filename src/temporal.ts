@@ -7,7 +7,7 @@ import type { Temporal as TemporalNS } from "temporal-polyfill";
  * values — so a missing global only affects those explicit helpers.
  *
  * Resolution order: an explicitly configured implementation, then
- * `globalThis.Temporal` (native on Node 22+ / modern browsers, or installed via
+ * `globalThis.Temporal` (native on Node 26+ / modern browsers, or installed via
  * `import "temporal-polyfill/global"`).
  */
 type TemporalImpl = typeof TemporalNS;
@@ -26,7 +26,7 @@ export function getTemporal(): TemporalImpl {
     (globalThis as unknown as { Temporal?: TemporalImpl }).Temporal;
   if (!impl) {
     throw new ReferenceError(
-      'temporals: no Temporal implementation found. Use a runtime with native Temporal (Node 22+), import "temporal-polyfill/global", or call configureTemporal(Temporal).',
+      'temporals: no Temporal implementation found. Use a runtime with native Temporal (Node 26+), import "temporal-polyfill/global", or call configureTemporal(Temporal).',
     );
   }
   return impl;

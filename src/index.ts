@@ -39,7 +39,7 @@ export {
   RecurBuilder,
 } from "./builder.js";
 
-// Unified schedule interface (cron lives in the `temporals/cron` subpath)
+// Unified schedule interface (cron lives in the `@johnhenry/temporals/cron` subpath)
 export { Schedule } from "./schedule.js";
 
 // Backoff / retry delay sequences

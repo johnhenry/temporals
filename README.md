@@ -52,7 +52,8 @@ range({ start: Temporal.Now.plainDateISO(), step: { days: 1 } })
   discoverability. They hold no logic — every terminal delegates to a generator.
 - **Temporal is a peer.** The engines derive everything from the *values* you
   pass in (their constructor, static `compare`, instance `.add`), so nothing is
-  bundled. On Node < 22, install [`temporal-polyfill`](https://www.npmjs.com/package/temporal-polyfill)
+  bundled. Node 26 has `Temporal` built in. On a runtime without it (an older
+  browser, for example), install [`temporal-polyfill`](https://www.npmjs.com/package/temporal-polyfill)
   and `import "temporal-polyfill/global"` once at your entry point.
 - **Half-open by default.** Ranges and intervals are `[start, end)` unless you
   opt into inclusive bounds.
@@ -64,7 +65,7 @@ range({ start: Temporal.Now.plainDateISO(), step: { days: 1 } })
 
 ```sh
 npm install @johnhenry/temporals
-# On Node < 22, also:
+# Only for a runtime without native Temporal (Node 26 has it built in):
 npm install temporal-polyfill
 ```
 
@@ -125,6 +126,10 @@ Supported: `freq` (yearly/monthly/weekly/daily/hourly/minutely/secondly),
 `byMonthDay` (incl. negatives), `byWeekday` (incl. `nth`),
 `byHour`/`byMinute`/`bySecond`, `bySetPos`, `weekStart`.
 
+In a `yearly` rule, a numbered weekday counts within the year when `byMonth` is
+absent (`{ weekday: "MO", nth: 20 }` is the 20th Monday of the year) and within
+each listed month when `byMonth` is set, as in RFC 5545.
+
 Sub-daily frequencies require a time-bearing start (`PlainDateTime`,
 `ZonedDateTime`, or `PlainTime`) and treat `by*` rules as filters; `bySetPos` is
 not combined with sub-daily frequencies.
@@ -136,13 +141,16 @@ Also supported:
   `dstOverlap: "first" | "second"` (same knobs as cron).
 - Month/year stepping is **calendar-aware** (correct across Hebrew leap years,
   Islamic, Persian, … — see Scope & limitations).
-- Impossible rules **throw** rather than silently stopping.
+- Impossible rules **throw** rather than silently stopping, and so do parts a
+  frequency cannot apply: `byMonthDay` with `weekly`, `byYearDay` with `weekly`
+  or `monthly`, `byWeekNo` with anything but `yearly`. `ruleFromString` rejects
+  a `COUNT`, `INTERVAL` or `BY*` value that is not an integer.
 - **`splitSeries(rule, at)`** → `{ before, after }` for "this and following"
   edits — divides `count`, partitions EXDATE/RDATE, so the two halves reproduce
   the original. Edit `after` to change this-and-following instances.
 
 `recur.fromString(...)`, `ruleFromString(...)`, and `formatRule(rule)` provide
-RRULE-string interop; the `temporals/ics` subpath adds full `.ics` import/export.
+RRULE-string interop; the `@johnhenry/temporals/ics` subpath adds `.ics` import/export.
 
 ### `Interval<T>`
 
@@ -168,9 +176,9 @@ recurBuilder(start).monthly().on({ weekday: "FR", nth: -1 }).count(3).toArray();
 recurBuilder(start).weekly().every(2).on("MO", "WE").toString(); // -> RRULE string
 ```
 
-### `temporals/cron` — Temporal-native cron
+### `@johnhenry/temporals/cron` — Temporal-native cron
 
-Cron lives in a **subpath** (`temporals/cron`) so the core stays lean. It's a
+Cron lives in a **subpath** (`@johnhenry/temporals/cron`) so the core stays lean. It's a
 *matching* schedule ("fire when the wall clock matches"), evaluated in an explicit
 time zone with **explicit, correct DST behaviour** — the main advantage over
 `Date`-based cron libraries.
@@ -263,7 +271,7 @@ conflicts(bookings);                  // [ [a, b], … ] overlapping pairs (dete
 See [`examples/availability.mjs`](examples/availability.mjs) — working hours −
 meetings = open slots.
 
-### `temporals/business` — working time
+### `@johnhenry/temporals/business` — working time
 
 ```ts
 import {
@@ -297,7 +305,7 @@ supports `"us"` / `"uk"` weekend-shift styles. `meetingSlots` is the availabilit
 substrate — it hands you `localStarts` / `earliestLocalHour` / `latestLocalHour`
 per slot so *ranking* is trivial, but the ranking *policy* is yours.
 
-### `temporals/humanize` — durations & relative time
+### `@johnhenry/temporals/humanize` — durations & relative time
 
 ```ts
 import { humanizeDuration, formatRelative, fromNow, parseDuration } from "@johnhenry/temporals/humanize";
@@ -306,11 +314,16 @@ humanizeDuration(Temporal.Duration.from({ hours: 2, minutes: 3 })); // "2 hours,
 humanizeDuration(dur, { precision: "millisecond" }); // "1 second, 500 milliseconds" (default ignores sub-second)
 humanizeDuration(dur, { locale: "fr" });          // localized via Intl.DurationFormat when available
 parseDuration("1h30m");                          // Temporal.Duration
+parseDuration("2 hours, 3 minutes");             // unit words work too
 formatRelative(from, to);                         // "in 5 days" (via Intl.RelativeTimeFormat)
 fromNow(someDate);                                // "3 days ago"
 ```
 
-### `temporals/ics` — iCalendar import/export
+`parseDuration` reads `y mo w d h m s ms` or the English unit words, with
+whole-number values, separated by spaces, commas or `and`. A string it cannot
+read in full (`"1h30"`, `"90 sec, banana"`, `"1.5h"`) throws a `RangeError`.
+
+### `@johnhenry/temporals/ics` — iCalendar import/export
 
 ```ts
 import { toICS, fromICS, icsToSeq } from "@johnhenry/temporals/ics";
@@ -319,6 +332,13 @@ const ics = toICS([{ start, rrule: "FREQ=WEEKLY;COUNT=4", exdate: [skipDay] }]);
 const [event] = fromICS(ics);       // Temporal values + RRULE string
 icsToSeq(event).toArray();          // expand DTSTART + RRULE + EXDATE/RDATE
 ```
+
+`toICS` writes `UID`, `DTSTAMP`, `SUMMARY`, `DTSTART`, `DTEND`, `RRULE`, `EXDATE`
+and `RDATE`. An event without a `uid` gets a random one (pass `uid` if the
+output must be stable), `DTSTAMP` is the time of the call, `UID` and `SUMMARY`
+are escaped as TEXT, and long lines are folded at 75 octets. `fromICS` reads the
+same properties except `DTSTAMP`, unescapes `UID` and `SUMMARY`, and collects
+every `EXDATE` / `RDATE` line of an event.
 
 ### Backoff & DST helpers
 
@@ -379,6 +399,11 @@ Being upfront about the edges:
   fragmentation is a solver concern left to the caller.
 - **Conflict resolution is out of scope.** `conflicts()` detects overlapping
   bookings; coalescing, first-fit placement, and priority policy stay app-level.
+- **`.ics` is a subset.** `fromICS` reads `VEVENT`s only, and from each one only
+  `UID`, `SUMMARY`, `DTSTART`, `DTEND`, `RRULE`, `EXDATE` and `RDATE`. Components
+  nested in an event (`VALARM`) are skipped, `VTIMEZONE` definitions are not
+  read (a `TZID` must be an IANA zone name), and `toICS` writes no alarms,
+  descriptions or attendees.
 - **`Schedule` isn't serializable** as such (it's an opaque occurrence function);
   serialize the source instead — cron string, `formatRule(rule)`, or `.ics`.
 - The reference **scheduler** ([`examples/scheduler`](examples/scheduler)) is a
