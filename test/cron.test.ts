@@ -198,3 +198,19 @@ test("ruleToCronDetailed: explains unsupported weekday nth", () => {
   assert.equal(result.cron, null);
   assert.match(result.reason!, /nth|weekday/i);
 });
+
+test("ruleToCronDetailed: a YEARLY nth weekday without byMonth is not cron-expressible", () => {
+  const r = ruleToCronDetailed({
+    start: Temporal.PlainDate.from("2026-01-01"),
+    freq: "yearly",
+    byWeekday: [{ weekday: "MO", nth: 20 }],
+    byHour: [9],
+  });
+  assert.equal(r.cron, null);
+  assert.match(r.reason!, /byMonth/);
+  // With byMonth it is the nth weekday of that month, which cron can say.
+  assert.equal(
+    ruleToCron({ start: Temporal.PlainDate.from("2026-01-01"), freq: "yearly", byMonth: [11], byWeekday: [{ weekday: "TH", nth: 4 }], byHour: [9] }),
+    "0 9 * 11 4#4",
+  );
+});

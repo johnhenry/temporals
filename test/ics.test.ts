@@ -122,3 +122,96 @@ test("ICS round-trips a real external-tool-shaped UNTIL (bare UTC, no TZID brack
   // Re-serialising stays RFC 5545 conformant and round-trips to the same text.
   assert.equal(formatRule(rule), "FREQ=WEEKLY;UNTIL=20260601T130000Z");
 });
+
+test("fromICS: collects every EXDATE / RDATE line, not only the last", () => {
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "BEGIN:VEVENT",
+    "DTSTART;VALUE=DATE:20260101",
+    "RRULE:FREQ=DAILY;COUNT=3",
+    "EXDATE;VALUE=DATE:20260102",
+    "EXDATE;VALUE=DATE:20260103",
+    "RDATE;VALUE=DATE:20260110",
+    "RDATE;VALUE=DATE:20260111,20260112",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+  const [e] = fromICS(ics);
+  assert.deepEqual(e!.exdate!.map(String), ["2026-01-02", "2026-01-03"]);
+  assert.deepEqual(e!.rdate!.map(String), ["2026-01-10", "2026-01-11", "2026-01-12"]);
+  const days = icsToSeq(e!).toArray().map(String);
+  assert.ok(!days.includes("2026-01-02"));
+  assert.ok(!days.includes("2026-01-03"));
+});
+
+test("fromICS: a nested VALARM does not overwrite the event's own properties", () => {
+  const ics = [
+    "BEGIN:VCALENDAR",
+    "BEGIN:VEVENT",
+    "UID:real",
+    "SUMMARY:Meeting",
+    "DTSTART;VALUE=DATE:20260101",
+    "BEGIN:VALARM",
+    "UID:alarm",
+    "SUMMARY:Alarm mail",
+    "DTSTART;VALUE=DATE:20200101",
+    "END:VALARM",
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ].join("\r\n");
+  const events = fromICS(ics);
+  assert.equal(events.length, 1);
+  assert.equal(events[0]!.uid, "real");
+  assert.equal(events[0]!.summary, "Meeting");
+  assert.equal(events[0]!.start.toString(), "2026-01-01");
+});
+
+test("toICS / fromICS: TEXT values are escaped and unescaped", () => {
+  const summary = "a, b; c\\d\nRRULE:FREQ=DAILY";
+  const ics = toICS([{ uid: "u;1,2", summary, start: D("2026-01-01") }]);
+  const lines = ics.split("\r\n");
+  assert.ok(lines.includes("SUMMARY:a\\, b\\; c\\\\d\\nRRULE:FREQ=DAILY"));
+  assert.ok(lines.includes("UID:u\\;1\\,2"));
+  // The text stays inside its own property: no line of its own for the rule.
+  assert.equal(lines.filter((l) => l.startsWith("RRULE")).length, 0);
+  const [e] = fromICS(ics);
+  assert.equal(e!.summary, summary);
+  assert.equal(e!.uid, "u;1,2");
+  assert.equal(e!.rrule, undefined);
+});
+
+test("fromICS: unescapes TEXT written by other producers", () => {
+  const ics = ["BEGIN:VEVENT", "SUMMARY:Lunch\\, then\\Nwalk", "DTSTART;VALUE=DATE:20260101", "END:VEVENT"].join("\r\n");
+  assert.equal(fromICS(ics)[0]!.summary, "Lunch, then\nwalk");
+});
+
+test("toICS: an RRULE string with a line break is rejected", () => {
+  assert.throws(
+    () => toICS([{ start: D("2026-01-01"), rrule: "FREQ=DAILY\r\nSUMMARY:x" }]),
+    (err: unknown) => err instanceof RangeError && /line break/.test((err as Error).message),
+  );
+});
+
+test("toICS: folds content lines longer than 75 octets and fromICS unfolds them", () => {
+  const summary = `${"é".repeat(60)} ${"x".repeat(100)}`;
+  const exdate = Array.from({ length: 20 }, (_, i) => D("2026-02-01").add({ days: i }));
+  const ics = toICS([{ uid: "fold", summary, start: D("2026-01-01"), rrule: "FREQ=DAILY;COUNT=60", exdate }]);
+  for (const line of ics.split("\r\n")) {
+    assert.ok(Buffer.byteLength(line, "utf8") <= 75, `line too long: ${line}`);
+  }
+  const [e] = fromICS(ics);
+  assert.equal(e!.summary, summary);
+  assert.deepEqual(e!.exdate!.map(String), exdate.map(String));
+});
+
+test("toICS: every VEVENT carries a UID and a DTSTAMP", () => {
+  const ics = toICS([{ start: D("2026-01-01") }, { start: D("2026-01-02") }, { uid: "mine", start: D("2026-01-03") }]);
+  const lines = ics.split("\r\n");
+  const uids = lines.filter((l) => l.startsWith("UID:"));
+  assert.equal(uids.length, 3);
+  assert.equal(new Set(uids).size, 3);
+  assert.equal(uids[2], "UID:mine");
+  const stamps = lines.filter((l) => l.startsWith("DTSTAMP:"));
+  assert.equal(stamps.length, 3);
+  for (const s of stamps) assert.match(s, /^DTSTAMP:\d{8}T\d{6}Z$/);
+});

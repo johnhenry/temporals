@@ -317,6 +317,16 @@ export function ruleToCronDetailed(rule: RecurRule): RuleToCronResult {
     return { cron: null, reason: "needs byHour (hour of day, must be a single value)" };
   }
 
+  // A numbered weekday in a YEARLY rule without byMonth counts within the year
+  // (the 20th Monday of the year); cron's `d#n` counts within a month.
+  if (
+    rule.freq === "yearly" &&
+    !rule.byMonth?.length &&
+    rule.byWeekday?.some((w) => typeof w !== "string" && w.nth !== undefined)
+  ) {
+    return { cron: null, reason: "a yearly nth weekday needs byMonth (cron counts weekdays within a month)" };
+  }
+
   // byMinute is optional; default to 0
   const minute = rule.byMinute && rule.byMinute.length === 1 ? rule.byMinute[0]! : 0;
 

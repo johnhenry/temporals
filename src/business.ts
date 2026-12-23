@@ -12,7 +12,7 @@ import { getTemporal } from "./temporal.js";
  * (which reuse the same nth-weekday logic as RRULE), working-hours windows, and
  * elapsed business-time between two instants.
  *
- * Public entry for the `temporals/business` subpath.
+ * Public entry for the `@johnhenry/temporals/business` subpath.
  */
 
 type PlainDate = Temporal.PlainDate;

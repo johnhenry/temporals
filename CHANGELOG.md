@@ -2,13 +2,53 @@
 
 ## Unreleased
 
-- Renamed: the viaframe pane package is now `@johnhenry/temporals-mallory` (folder `mallory/`, still 0.1.0), after the app's rename from viaframe to mallory. The package file is `temporals-mallory.mallory-pkg.json`, the manifest `mallory-package.yaml`, the `package.json` field `mallory`, the CLI wrapper `scripts/mallory.mjs`, and the build reads `MALLORY_BIN` (the old `VIAFRAME` still works, with a deprecation note). `@johnhenry/temporals-viaframe` is deprecated in favour of it.
-- New: [`viaframe/`](viaframe), a separate npm package, `@johnhenry/temporals-viaframe` 0.1.0:
-  a viaframe pane package with six panes built on this library (working hours, business time
+- New: `startOf` / `endOf` / `truncate` accept the units `"fiscalYear"` and `"fiscalQuarter"`
+  with a `fiscalStartMonth` option (1-12, default 1): `startOf(date, "fiscalYear", { fiscalStartMonth: 10 })`
+  is the 1 October on or before `date`, and `endOf` is the exclusive end (the next fiscal year's
+  or quarter's start), the same buckets `fiscalYearOf` / `fiscalQuarterOf` label. Works on
+  `PlainDate`, `PlainDateTime`, `ZonedDateTime` (DST-aware start of day) and `PlainYearMonth`.
+  Throws `RangeError` for a `fiscalStartMonth` outside 1-12 or a year that does not have 12
+  months, and `TypeError` for a `PlainTime` or `Instant`. Exports the `CalendarUnitOptions`
+  type. (#21)
+- Fix: `startOf(yearMonth, "month")` and `endOf(yearMonth, "month")` threw a `TypeError` for a
+  `PlainYearMonth`. They now return that month and the next one.
+- Fix (`./ics`): `fromICS` kept only the last `EXDATE` / `RDATE` line of an event. Every
+  line is now collected, so files that write one exclusion per line expand correctly.
+- Fix (`./ics`): properties of a component nested in a `VEVENT` (a `VALARM`'s `UID`,
+  `SUMMARY`, …) overwrote the event's own. Nested components are now skipped.
+- Fix (`./ics`): `toICS` escapes `UID` and `SUMMARY` as RFC 5545 TEXT (`\\`, `\;`, `\,`,
+  `\n`), so a title with a line break stays inside its property, and `fromICS` unescapes
+  them. An `rrule` string that contains a line break throws a `RangeError`. Lines longer
+  than 75 octets are folded.
+- Change (`./ics`): `toICS` writes the `UID` and `DTSTAMP` that RFC 5545 requires on every
+  `VEVENT`. An event without a `uid` gets a random one, so `fromICS(toICS(events))` now
+  returns a `uid` for it; pass `uid` when the output must be stable.
+- Fix: `ruleFromString` / `recur.fromString` accepted a `COUNT`, `INTERVAL` or `BY*` value
+  that is not an integer (`COUNT=abc` gave a rule with no end). They now throw a
+  `RangeError`, and `recur()` rejects a `NaN` count.
+- Change: `recur()` throws a `RangeError` for parts it used to drop without notice:
+  `byMonthDay` with `weekly`, and `byYearDay` with `weekly` or `monthly`.
+- Fix: in a `yearly` rule without `byMonth`, a numbered weekday (`BYDAY=20MO`, `-1FR`)
+  counted within every month. It now counts within the year, as in RFC 5545 (#34). With
+  `byMonth` it still counts within each listed month. `ruleToCron` returns `null` for the
+  yearly form without `byMonth`, which cron cannot express.
+- Fix (`./humanize`): `humanizeDuration` with a `locale` threw on a zero duration (or one
+  with only sub-second parts at the default precision). It now returns the localized
+  "0 seconds".
+- Fix (`./humanize`): `parseDuration` skipped whatever it did not recognise (`"1h30"` gave
+  one hour, `"90 sec, banana"` 90 seconds, `"10 milliseconds"` ten minutes). The whole
+  string must now parse: unit letters or English unit words, whole-number values, separated
+  by spaces, commas or `and`. Anything else throws a `RangeError`.
+- Docs: Node 26 is the first Node with `Temporal` built in (the README, `AGENTS.md` and the
+  "no Temporal implementation" error said Node 22); subpaths are written with the
+  published name (`@johnhenry/temporals/cron`); the package description lists cron,
+  business time, duration formatting and iCalendar.
+- New: [`mallory/`](mallory), a separate npm package, `@johnhenry/temporals-mallory` 0.1.0:
+  a mallory pane package with six panes built on this library (working hours, business time
   between two moments, add business days, duration in words, relative time, next RRULE
-  occurrences), built with viaframe's `viaframe pkg` tooling. It doesn't change this package's
+  occurrences), built with mallory's `mallory pkg` tooling. It doesn't change this package's
   `dist/` or its published files. `npm test` runs every pane's tests and its adapter's
-  (`test/viaframe-panes.test.ts`), and `esbuild` is now a direct dev dependency (it bundles the panes'
+  (`test/mallory-panes.test.ts`), and `esbuild` is now a direct dev dependency (it bundles the panes'
   copy of the library; it was already installed through `tsup`).
 - New: `ukBankHolidays()` in `@johnhenry/temporals/business`: the eight England and Wales
   bank holidays with substitute days (Christmas Day and Boxing Day get separate substitute
@@ -18,6 +58,12 @@
   `IntervalSet` union / intersection / difference / gaps against a point-wise model, the Allen
   relations (exactly one holds, and the reverse pair gives the converse), and the
   `ruleFromString(formatRule(rule))` round trip. No change to the published package (#23).
+- Renamed: that package was first published as `@johnhenry/temporals-viaframe` (folder
+  `viaframe/`), before the app's rename from viaframe to mallory; the old name is deprecated
+  in favour of `@johnhenry/temporals-mallory` (still 0.1.0). The package file is
+  `temporals-mallory.mallory-pkg.json`, the manifest `mallory-package.yaml`, the
+  `package.json` field `mallory`, the CLI wrapper `scripts/mallory.mjs`, and the build reads
+  `MALLORY_BIN` (the old `VIAFRAME` still works, with a deprecation note).
 
 ## 0.3.0
 
