@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Performance: `IntervalSet#intersection`, `#difference` and `#gaps(within)` walk the two
+  sorted lists once instead of comparing every pair, and `#contains` is a binary search.
+  Results are unchanged. The new large-set test (two sets of 3,000 intervals) took 68 s with
+  the old code and under a second with the new on the same machine; 10,000 against 10,000
+  now takes tens of milliseconds.
+- New: `npm run bench` (`bench/bench.mjs`, `node:perf_hooks`, no new dependency) times `recur`
+  expansion and `IntervalSet` operations on 10,000 items; the README has one run's numbers.
+  Not part of CI. (#23)
+- Tests: targeted `recur` tests take `src/recur.ts` branch coverage from 86% to 98.7%
+  (`npm run coverage`), and a large-set `IntervalSet` test checks every operation against a
+  closed form. (#23)
 - New: `startOf` / `endOf` / `truncate` accept the units `"fiscalYear"` and `"fiscalQuarter"`
   with a `fiscalStartMonth` option (1-12, default 1): `startOf(date, "fiscalYear", { fiscalStartMonth: 10 })`
   is the 1 October on or before `date`, and `endOf` is the exclusive end (the next fiscal year's

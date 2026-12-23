@@ -72,7 +72,8 @@
     "examples": "for f in examples/*.mjs; do echo \"# $f\"; node \"$f\" >/dev/null || exit 1; done",
     "docs": "typedoc",
     "typecheck": "tsc --noEmit",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "bench": "npm run build && node bench/bench.mjs"
   },
   "keywords": [
     "temporal",

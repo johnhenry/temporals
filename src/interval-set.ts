@@ -51,7 +51,17 @@ export class IntervalSet<T extends TemporalPoint = TemporalPoint> implements Ite
 
   /** Whether a point lies within any interval of the set. */
   contains(point: T): boolean {
-    return this.intervals.some((iv) => iv.contains(point));
+    // Binary search for the last interval that starts at or before `point`;
+    // the intervals are sorted and disjoint, so it is the only candidate.
+    const list = this.intervals;
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (cmp(list[mid]!.start, point) <= 0) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo > 0 && cmp(point, list[lo - 1]!.end) < 0;
   }
 
   /** Union with another set (or intervals). */
@@ -62,36 +72,43 @@ export class IntervalSet<T extends TemporalPoint = TemporalPoint> implements Ite
 
   /** Intersection: the spans covered by both sets. */
   intersection(other: IntervalSet<T>): IntervalSet<T> {
+    // Both lists are sorted and disjoint, so one pass with two cursors finds
+    // every overlap: after comparing a pair, the one that ends first is done.
+    const as = this.intervals;
+    const bs = other.intervals;
     const out: Interval<T>[] = [];
-    for (const a of this.intervals) {
-      for (const b of other.intervals) {
-        if (cmp(b.start, a.end) >= 0) break; // b (sorted) is past a
-        const hit = a.intersection(b);
-        if (hit) out.push(hit);
-      }
+    let i = 0;
+    let j = 0;
+    while (i < as.length && j < bs.length) {
+      const a = as[i]!;
+      const b = bs[j]!;
+      const hit = a.intersection(b);
+      if (hit) out.push(hit);
+      if (cmp(a.end, b.end) <= 0) i++;
+      else j++;
     }
     return IntervalSet.from(out);
   }
 
   /** Difference: the parts of this set not covered by `other` (free = work − busy). */
   difference(other: IntervalSet<T>): IntervalSet<T> {
+    const bs = other.intervals;
     const out: Interval<T>[] = [];
+    let j = 0; // first interval of `other` that ends after the current `a` starts
     for (const a of this.intervals) {
-      let pieces: Interval<T>[] = [a];
-      for (const b of other.intervals) {
-        if (cmp(b.end, a.start) <= 0 || cmp(b.start, a.end) >= 0) continue;
-        const next: Interval<T>[] = [];
-        for (const p of pieces) {
-          if (!p.overlaps(b)) {
-            next.push(p);
-            continue;
-          }
-          if (cmp(p.start, b.start) < 0) next.push(new Interval(p.start, b.start));
-          if (cmp(b.end, p.end) < 0) next.push(new Interval(b.end, p.end));
+      while (j < bs.length && cmp(bs[j]!.end, a.start) <= 0) j++;
+      let from: T | undefined = a.start; // start of the piece of `a` not yet covered
+      for (let k = j; k < bs.length; k++) {
+        const b = bs[k]!;
+        if (cmp(b.start, a.end) >= 0) break; // b (sorted) is past a
+        if (cmp(from, b.start) < 0) out.push(new Interval(from, b.start));
+        if (cmp(b.end, a.end) >= 0) {
+          from = undefined; // b covers the rest of a
+          break;
         }
-        pieces = next;
+        from = b.end;
       }
-      out.push(...pieces);
+      if (from !== undefined) out.push(new Interval(from, a.end));
     }
     return IntervalSet.from(out);
   }
