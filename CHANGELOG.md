@@ -14,6 +14,10 @@
   bank holidays with substitute days (Christmas Day and Boxing Day get separate substitute
   days when either falls on a weekend). Rule-based, so one-off proclaimed days are not
   included; Scotland and Northern Ireland are not available yet (#18).
+- Tests: property-based tests (`test/properties.test.ts`, new dev dependency `fast-check`) for
+  `IntervalSet` union / intersection / difference / gaps against a point-wise model, the Allen
+  relations (exactly one holds, and the reverse pair gives the converse), and the
+  `ruleFromString(formatRule(rule))` round trip. No change to the published package (#23).
 
 ## 0.3.0
 
