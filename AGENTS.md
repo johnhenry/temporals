@@ -4,8 +4,8 @@
 recurrence built on the TC39 Temporal API. Single package, Node >= 26,
 `node --test` via `tsx` for TypeScript tests (`npm test`), builds to `dist/`
 via `tsup` (ESM + CJS + `.d.ts`/`.d.cts`). The library itself is runtime-agnostic
-JS/TS — Temporal is a peer, not bundled, so on Node < 22 a consumer also needs
-`temporal-polyfill`; that constraint doesn't affect this repo's own tests
+JS/TS — Temporal is a peer, not bundled, so on a runtime without native
+`Temporal` a consumer also needs `temporal-polyfill`; that constraint doesn't affect this repo's own tests
 (they run on the CI floor, which ships native `Temporal`).
 
 `CLAUDE.md` in this directory is a symlink to this file.
