@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- New: `startOf` / `endOf` / `truncate` accept the units `"fiscalYear"` and `"fiscalQuarter"`
+  with a `fiscalStartMonth` option (1-12, default 1): `startOf(date, "fiscalYear", { fiscalStartMonth: 10 })`
+  is the 1 October on or before `date`, and `endOf` is the exclusive end (the next fiscal year's
+  or quarter's start), the same buckets `fiscalYearOf` / `fiscalQuarterOf` label. Works on
+  `PlainDate`, `PlainDateTime`, `ZonedDateTime` (DST-aware start of day) and `PlainYearMonth`.
+  Throws `RangeError` for a `fiscalStartMonth` outside 1-12 or a year that does not have 12
+  months, and `TypeError` for a `PlainTime` or `Instant`. Exports the `CalendarUnitOptions`
+  type. (#21)
+- Fix: `startOf(yearMonth, "month")` and `endOf(yearMonth, "month")` threw a `TypeError` for a
+  `PlainYearMonth`. They now return that month and the next one.
 - Renamed: the viaframe pane package is now `@johnhenry/temporals-mallory` (folder `mallory/`, still 0.1.0), after the app's rename from viaframe to mallory. The package file is `temporals-mallory.mallory-pkg.json`, the manifest `mallory-package.yaml`, the `package.json` field `mallory`, the CLI wrapper `scripts/mallory.mjs`, and the build reads `MALLORY_BIN` (the old `VIAFRAME` still works, with a deprecation note). `@johnhenry/temporals-viaframe` is deprecated in favour of it.
 - New: [`viaframe/`](viaframe), a separate npm package, `@johnhenry/temporals-viaframe` 0.1.0:
   a viaframe pane package with six panes built on this library (working hours, business time

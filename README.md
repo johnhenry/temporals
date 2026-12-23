@@ -226,10 +226,24 @@ startOf(dt, "week", { weekStart: "MO" });   // floor to a unit
 endOf(dt, "month");                          // exclusive upper bound (start of next)
 quarterOf(date);                             // 1–4
 fiscalQuarterOf(date, 10);                   // fiscal year starting in October
+
+// Fiscal buckets: 2026-05-17 with an October start is in [2025-10-01, 2026-10-01)
+startOf(date, "fiscalYear", { fiscalStartMonth: 10 });     // 2025-10-01
+endOf(date, "fiscalYear", { fiscalStartMonth: 10 });       // 2026-10-01 (exclusive)
+startOf(date, "fiscalQuarter", { fiscalStartMonth: 10 });  // 2026-04-01 (fiscal Q3)
 ```
 
-Units: `year` `quarter` `month` `week` `day` `hour` `minute` `second`. `endOf`
-is the exclusive next-unit start, so `[startOf(p,u), endOf(p,u))` is the bucket.
+Units: `year` `fiscalYear` `quarter` `fiscalQuarter` `month` `week` `day` `hour`
+`minute` `second`. `endOf` is the exclusive next-unit start, so
+`[startOf(p,u), endOf(p,u))` is the bucket. `truncate` is an alias of `startOf`.
+
+`fiscalYear` and `fiscalQuarter` take `fiscalStartMonth` (1–12, default 1, which
+makes them the calendar year and quarter): the fiscal year starts on day 1 of
+that month and the quarters are the four three-month blocks counted from it, the
+same buckets `fiscalYearOf` / `fiscalQuarterOf` label. They work on `PlainDate`,
+`PlainDateTime`, `ZonedDateTime` (the boundary is that day's first instant in the
+zone) and `PlainYearMonth`. A fiscal year that starts on a day other than the 1st,
+and 52/53-week (4-4-5) fiscal calendars, are not supported.
 
 ### Interval algebra & sets
 
@@ -349,7 +363,8 @@ Being upfront about the edges:
   year), business-day/weekday logic, and **`recur` month/year stepping** are
   calendar-aware and work with Hebrew, Islamic, Persian, etc. (needs
   `temporal-polyfill/full` or native Temporal + ICU). *Not* generalized:
-  `quarterOf`/`fiscalQuarterOf`/`fiscalYearOf` assume 12-month years (they throw
+  `quarterOf`/`fiscalQuarterOf`/`fiscalYearOf` and the `fiscalYear`/`fiscalQuarter`
+  units of `startOf`/`endOf` assume 12-month years (they throw
   `RangeError` otherwise); `isoWeekOf` is ISO-calendar only; `byWeekNo`/`byYearDay` are
   ISO-oriented; the Chinese calendar's leap months (numeric `month` vs
   `monthCode`) are only best-effort. `cron` is Gregorian civil time by design.

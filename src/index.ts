@@ -15,6 +15,7 @@ export {
   fiscalYearOf,
   isoWeekOf,
   type CalendarUnit,
+  type CalendarUnitOptions,
 } from "./calendar.js";
 
 // Generators
