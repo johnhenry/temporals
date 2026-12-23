@@ -60,3 +60,56 @@ test("IntervalSet totalDuration (hours for zoned)", () => {
   ]);
   assert.equal(set.totalDuration().hours, 12);
 });
+
+test("IntervalSet: set operations on thousands of intervals match the closed form", () => {
+  // a = [0,2) [3,5) [6,8) ...; b is the same pattern one day later, so every
+  // result has a known shape. Before the single-pass rewrite, intersection and
+  // difference compared every pair (seconds at this size).
+  const N = 3000;
+  const day0 = Temporal.PlainDate.from("2026-01-01");
+  const at = (n: number) => day0.add({ days: n });
+  const make = (offset: number) =>
+    Array.from({ length: N }, (_, i) => new Interval(at(i * 3 + offset), at(i * 3 + offset + 2)));
+  const a = IntervalSet.from(make(0).reverse());
+  const b = IntervalSet.from(make(1));
+  const expectPattern = (set: IntervalSet<Temporal.PlainDate>, startOffset: number, endOffset: number, count: number) => {
+    assert.equal(set.intervals.length, count);
+    set.intervals.forEach((iv, i) => {
+      assert.equal(iv.start.equals(at(i * 3 + startOffset)), true, `start of interval ${i}`);
+      assert.equal(iv.end.equals(at(i * 3 + endOffset)), true, `end of interval ${i}`);
+    });
+  };
+
+  expectPattern(a, 0, 2, N);
+  expectPattern(a.intersection(b), 1, 2, N);
+  expectPattern(b.intersection(a), 1, 2, N);
+  expectPattern(a.difference(b), 0, 1, N);
+  expectPattern(b.difference(a), 2, 3, N);
+  expectPattern(a.gaps(), 2, 3, N - 1);
+  expectPattern(a.gaps(new Interval(at(0), at(N * 3))), 2, 3, N);
+
+  const union = a.union(b);
+  assert.equal(union.intervals.length, 1);
+  assert.equal(union.intervals[0]!.toString(), new Interval(at(0), at(N * 3)).toString());
+
+  // One interval of `other` spanning many of this set's, and the reverse.
+  const wide = IntervalSet.from([new Interval(at(3), at(3 * N - 2))]);
+  assert.equal(
+    a.difference(wide).toString(),
+    `${new Interval(at(0), at(2))}, ${new Interval(at(3 * N - 2), at(3 * N - 1))}`,
+  );
+  const inside = wide.intersection(a);
+  assert.equal(inside.intervals.length, N - 1);
+  assert.equal(inside.intervals[0]!.toString(), new Interval(at(3), at(5)).toString());
+  assert.equal(inside.intervals[N - 2]!.toString(), new Interval(at(3 * N - 3), at(3 * N - 2)).toString());
+  expectPattern(wide.difference(a), 5, 6, N - 2);
+
+  for (let i = 0; i < N; i += 97) {
+    assert.equal(a.contains(at(i * 3)), true, "start is inside");
+    assert.equal(a.contains(at(i * 3 + 1)), true, "middle is inside");
+    assert.equal(a.contains(at(i * 3 + 2)), false, "end is outside");
+  }
+  assert.equal(a.contains(at(-1)), false);
+  assert.equal(a.contains(at(N * 3)), false);
+  assert.equal(IntervalSet.empty<Temporal.PlainDate>().contains(at(0)), false);
+});

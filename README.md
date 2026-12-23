@@ -37,6 +37,7 @@ range({ start: Temporal.Now.plainDateISO(), step: { days: 1 } })
 - [API](#api)
 - [Supported point types](#supported-point-types)
 - [mallory panes](#mallory-panes)
+- [Benchmarks](#benchmarks)
 - [Scope & limitations](#scope--limitations)
 - [Family](#family)
 - [License](#license)
@@ -371,6 +372,32 @@ holidays, durations in words, relative time, and RRULE occurrences. It isn't par
 `dist/` and adds nothing to it; each pane carries its own bundled copy of the library (with
 `temporal-polyfill` as a fallback). Its README covers installing it in mallory and building it, and
 `npm test` here runs every pane's tests too.
+
+## Benchmarks
+
+`npm run bench` builds the package and times the two hot paths, `recur` expansion and
+`IntervalSet` operations, with [`bench/bench.mjs`](bench/bench.mjs) (`node:perf_hooks`, no extra
+dependency). It is not part of CI. One run on Node 26.15.0 (native Temporal), Linux x86-64, AMD
+Ryzen Z1 Extreme, median of 7 runs:
+
+| Benchmark | Items | Median | Per item |
+| --- | ---: | ---: | ---: |
+| recur: daily, PlainDate | 10,000 | 18.3 ms | 1.83 µs |
+| recur: weekly on MO/WE/FR, PlainDate | 10,000 | 36.4 ms | 3.64 µs |
+| recur: monthly, 2nd Tuesday, PlainDate | 10,000 | 37.5 ms | 3.75 µs |
+| recur: yearly, last Friday of the year, PlainDate | 1,000 | 2.9 ms | 2.89 µs |
+| recur: daily at 09:00 and 17:00, ZonedDateTime | 10,000 | 66.5 ms | 6.65 µs |
+| recur: every 15 minutes, PlainDateTime | 10,000 | 13.8 ms | 1.38 µs |
+| IntervalSet.from: unsorted intervals | 10,000 | 68.0 ms | 6.80 µs |
+| IntervalSet: union | 10,000 | 46.7 ms | 4.67 µs |
+| IntervalSet: intersection | 10,000 | 57.3 ms | 5.73 µs |
+| IntervalSet: difference | 10,000 | 50.5 ms | 5.05 µs |
+| IntervalSet: gaps within a span | 10,000 | 16.1 ms | 1.61 µs |
+| IntervalSet: contains, point lookups | 10,000 | 70.3 ms | 7.03 µs |
+
+The `IntervalSet` rows use two sets of 10,000 disjoint intervals each, where every interval of one
+overlaps one of the other. The numbers are from one machine and only show the order of magnitude;
+compare runs on the same machine.
 
 ## Scope & limitations
 
