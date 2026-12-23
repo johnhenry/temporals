@@ -10,6 +10,10 @@
   `dist/` or its published files. `npm test` runs every pane's tests and its adapter's
   (`test/viaframe-panes.test.ts`), and `esbuild` is now a direct dev dependency (it bundles the panes'
   copy of the library; it was already installed through `tsup`).
+- New: `ukBankHolidays()` in `@johnhenry/temporals/business`: the eight England and Wales
+  bank holidays with substitute days (Christmas Day and Boxing Day get separate substitute
+  days when either falls on a weekend). Rule-based, so one-off proclaimed days are not
+  included; Scotland and Northern Ireland are not available yet (#18).
 
 ## 0.3.0
 

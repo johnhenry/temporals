@@ -8,6 +8,7 @@ import {
   Holidays,
   easterHoliday,
   usFederalHolidays,
+  ukBankHolidays,
   WorkingHours,
   businessDuration,
   meetingSlots,
@@ -99,4 +100,46 @@ test("WorkingHours: explicit DST policy", () => {
   assert.equal(hours(over("earlier"), os, oe), 150);
   assert.equal(hours(over("later"), os, oe), 90); // second 01:30 (EST) -> 03:00 EST
   assert.throws(() => over("reject").intervalsBetween(os, oe), RangeError);
+});
+
+// Dates copied from https://www.gov.uk/bank-holidays.json (england-and-wales), read 2026-12-23.
+const UK_ENGLAND_WALES: Record<number, string[]> = {
+  2024: ["2024-01-01", "2024-03-29", "2024-04-01", "2024-05-06", "2024-05-27", "2024-08-26", "2024-12-25", "2024-12-26"],
+  2025: ["2025-01-01", "2025-04-18", "2025-04-21", "2025-05-05", "2025-05-26", "2025-08-25", "2025-12-25", "2025-12-26"],
+  // Boxing Day (Saturday) is observed on Monday 28
+  2026: ["2026-01-01", "2026-04-03", "2026-04-06", "2026-05-04", "2026-05-25", "2026-08-31", "2026-12-25", "2026-12-28"],
+  // Christmas Day (Saturday) and Boxing Day (Sunday) are observed on Monday 27 and Tuesday 28
+  2027: ["2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30", "2027-12-27", "2027-12-28"],
+  // New Year's Day (Saturday) is observed on Monday 3 January
+  2028: ["2028-01-03", "2028-04-14", "2028-04-17", "2028-05-01", "2028-05-29", "2028-08-28", "2028-12-25", "2028-12-26"],
+};
+
+test("ukBankHolidays: England and Wales matches gov.uk for 2024-2028", () => {
+  const h = ukBankHolidays();
+  for (const [year, dates] of Object.entries(UK_ENGLAND_WALES)) {
+    assert.deepEqual(h.inYear(Number(year)).map(String), dates, `year ${year}`);
+  }
+  assert.deepEqual(ukBankHolidays("england-wales").inYear(2026).map(String), UK_ENGLAND_WALES[2026]);
+});
+
+test("ukBankHolidays: substitute days are holidays, the weekend days they replace are not", () => {
+  const h = ukBankHolidays();
+  // Christmas on a Saturday (2027): two distinct substitute days, not one shared Monday
+  assert.equal(h.has(D("2027-12-25")), false);
+  assert.equal(h.has(D("2027-12-26")), false);
+  assert.equal(h.has(D("2027-12-27")), true);
+  assert.equal(h.has(D("2027-12-28")), true);
+  // Christmas on a Sunday (2022): Boxing Day stays on Monday 26, Christmas moves to Tuesday 27
+  assert.equal(h.has(D("2022-12-26")), true);
+  assert.equal(h.has(D("2022-12-27")), true);
+  // New Year's Day 2028 falls on a Saturday: the last working day of 2027 is Friday 31 December
+  assert.equal(h.has(D("2028-01-01")), false);
+  assert.equal(h.has(D("2028-01-03")), true);
+  const cal = new BusinessCalendar({ holidays: h });
+  assert.equal(cal.addBusinessDays(D("2027-12-24"), 1).toString(), "2027-12-29");
+  assert.equal(cal.addBusinessDays(D("2027-12-31"), 1).toString(), "2028-01-04");
+});
+
+test("ukBankHolidays: a region that is not supported throws RangeError", () => {
+  assert.throws(() => ukBankHolidays("scotland" as never), RangeError);
 });

@@ -166,6 +166,48 @@ export function usFederalHolidays(): Holidays {
   );
 }
 
+/**
+ * Christmas Day and Boxing Day as a pair. When either lands on a weekend the
+ * substitute days are the next weekdays that are not already one of the two
+ * (`observed: "uk"` alone would send both to the same Monday): a weekend
+ * 25 December is observed on the 27th, a weekend 26 December on the 28th.
+ */
+function ukChristmasPair(): [HolidayRule, HolidayRule] {
+  const shifted = (day: number, substitute: number): HolidayRule => (year) => {
+    const d = pd().from({ year, month: 12, day });
+    return d.dayOfWeek >= 6 ? d.with({ day: substitute }) : d;
+  };
+  return [shifted(25, 27), shifted(26, 28)];
+}
+
+/**
+ * UK bank holidays for England and Wales, with substitute days: New Year's
+ * Day, Good Friday, Easter Monday, Early May (first Monday of May), Spring
+ * (last Monday of May), Summer (last Monday of August), Christmas Day and
+ * Boxing Day.
+ *
+ * Rule-based only: one-off days set by royal proclamation (for example the
+ * moved or extra days of 2002, 2012, 2020, 2022 and 2023) are not
+ * included; add them with {@link fixedHoliday} rules of your own. Only
+ * `"england-wales"` is available so far; any other region throws `RangeError`.
+ */
+export function ukBankHolidays(region: "england-wales" = "england-wales"): Holidays {
+  if (region !== "england-wales") {
+    throw new RangeError(
+      `temporals: ukBankHolidays region "${String(region)}" is not supported (only "england-wales")`,
+    );
+  }
+  return Holidays.of(
+    fixedHoliday(1, 1, { observed: "uk" }), // New Year's Day
+    easterHoliday(-2), // Good Friday
+    easterHoliday(1), // Easter Monday
+    nthWeekdayHoliday(5, "MO", 1), // Early May bank holiday
+    nthWeekdayHoliday(5, "MO", -1), // Spring bank holiday
+    nthWeekdayHoliday(8, "MO", -1), // Summer bank holiday
+    ...ukChristmasPair(), // Christmas Day, Boxing Day
+  );
+}
+
 const SAFETY = 4000; // ~10y — guards against a pathological all-non-business config
 
 /** A business-day calendar: weekends plus optional holidays. */
