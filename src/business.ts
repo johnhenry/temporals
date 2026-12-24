@@ -264,7 +264,9 @@ const victoriaDay: HolidayRule = (year) => {
  * service agreements and Payments Canada do.
  *
  * Provincial holidays are not included, nor are Easter Monday and the Civic
- * Holiday in August, which some federal employers and calendars add.
+ * Holiday in August, which some federal employers and calendars add. Today's
+ * rules apply to every year: 30 September, a holiday since 2021, is included
+ * in earlier years too.
  */
 export function canadaFederalHolidays(): Holidays {
   const nextWorkingDay = { observed: "uk" } as const; // Saturday and Sunday both move to Monday

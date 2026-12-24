@@ -546,7 +546,8 @@ Being upfront about the edges:
 - **`canadaFederalHolidays()` is federal only, and picks one substitute day.** For a
   holiday on a weekend the Canada Labour Code lets an employer give the working day
   before or after it; the set always uses the one after. Provincial holidays, Easter
-  Monday and the August Civic Holiday are not in it.
+  Monday and the August Civic Holiday are not in it. It applies today's rules to every
+  year, so 30 September is in it before 2021, the year that holiday began.
 - **Conflict resolution is out of scope.** `conflicts()` detects overlapping
   bookings; coalescing, first-fit placement, and priority policy stay app-level.
 - **`.ics` is a subset.** `fromICS` reads `VEVENT`s only, and from each one only
