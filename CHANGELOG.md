@@ -21,6 +21,14 @@
   month (`M07`) in other years without notice; a monthly one worked, and there is no option
   that brings it back: start it in the ordinary month before and drop the first occurrence
   with `.drop(1)`. (#16)
+- Change: a `yearly` rule that starts in Hebrew Adar I (`M05L`) throws the same `RangeError`. It
+  used to move to Adar (`M06`) in common years without notice. A `monthly` rule can still start
+  there. (#16)
+- Change: a `yearly` rule without `byMonth` repeats the named month of its start (`monthCode`),
+  not the month's number. In the Hebrew, Chinese and Dangi calendars the number shifts after a
+  leap month, so a rule that started on 1 Nisan of a leap year used to move to Iyar in the next
+  year. Other calendars, ISO included, give the same dates as before. For the old dates, pass the
+  number: `byMonth: [start.month]`. (#16)
 - New: `parseRecurrenceSet(text)` and `formatRecurrenceSet(rule)` read and write `DTSTART`,
   `RRULE`, `EXDATE` and `RDATE` lines (UTC, floating, `TZID=` and `VALUE=DATE`) as a
   `RecurRule` with `include` / `exclude`. A line that can't be used throws a `RangeError`

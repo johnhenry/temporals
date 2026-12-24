@@ -521,11 +521,13 @@ Being upfront about the edges:
   `RangeError` otherwise); `isoWeekOf` is ISO-calendar only. In `recur`, `byYearDay` follows the
   calendar's own year length, and `byWeekNo` throws a `RangeError` unless the start is
   in the ISO 8601 calendar (Temporal numbers no weeks elsewhere, `gregory` included). A
-  `yearly` or `monthly` rule that starts in a Chinese or Dangi leap month (`M06L`) is
-  unsupported and throws; that includes the `after` half of a `splitSeries` cut in one.
-  `yearly` rules repeat the month *number*, so in calendars with leap months
-  (Hebrew, Chinese, Dangi) a rule can land one month off in years where a leap month
-  comes, or doesn't come, before its month ([#16](https://github.com/johnhenry/temporals/issues/16)). `cron` is Gregorian
+  `yearly` rule that starts in a leap month (Chinese or Dangi, such as `M06L`, or Hebrew
+  Adar I, `M05L`) is unsupported and throws, and so does a `monthly` one in the Chinese and
+  Dangi calendars; that includes the `after` half of a `splitSeries` cut in one. A
+  `monthly` rule can start in Adar I. A `yearly` rule without `byMonth` repeats the named
+  month of its start (its `monthCode`), and skips years where that month has too few days.
+  `byMonth` takes month *numbers*, which shift by one after a leap month: in the Hebrew
+  calendar `byMonth: [7]` is Adar II in a leap year and Nisan in others. `cron` is Gregorian
   civil time by design.
 - **`isDST` is a definition, not a law.** Defined as "offset above the year's
   minimum offset." Correct for standard summer-DST zones; **negative-DST zones**
