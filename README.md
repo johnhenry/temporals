@@ -520,9 +520,10 @@ Being upfront about the edges:
   `RangeError` otherwise); `isoWeekOf` is ISO-calendar only. In `recur`, `byYearDay` follows the
   calendar's own year length, and `byWeekNo` throws a `RangeError` unless the start is
   in the ISO 8601 calendar (Temporal numbers no weeks elsewhere, `gregory` included). A
-  `yearly` or `monthly` rule that starts in a leap month (Chinese or Dangi, such as
-  `M06L`, or Hebrew Adar I, `M05L`) is unsupported and throws; that includes the `after`
-  half of a `splitSeries` cut in one. A `yearly` rule without `byMonth` repeats the named
+  `yearly` rule that starts in a leap month (Chinese or Dangi, such as `M06L`, or Hebrew
+  Adar I, `M05L`) is unsupported and throws, and so does a `monthly` one in the Chinese and
+  Dangi calendars; that includes the `after` half of a `splitSeries` cut in one. A
+  `monthly` rule can start in Adar I. A `yearly` rule without `byMonth` repeats the named
   month of its start (its `monthCode`), and skips years where that month has too few days.
   `byMonth` takes month *numbers*, which shift by one after a leap month: in the Hebrew
   calendar `byMonth: [7]` is Adar II in a leap year and Nisan in others. `cron` is Gregorian

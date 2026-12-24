@@ -58,21 +58,22 @@ test("Chinese rules that start in an ordinary month keep working, through a leap
   );
 });
 
-test("a yearly or monthly rule that starts in Hebrew Adar I (M05L) throws", () => {
+test("a monthly Hebrew rule that starts in Adar I (M05L) is not affected by the leap-month check", () => {
   const start = D("2024-02-10", "hebrew");
   assert.equal(start.monthCode, "M05L");
-  for (const freq of ["yearly", "monthly"] as const) {
-    const re = new RegExp(`${freq} .*leap month \\(M05L, "hebrew" calendar\\) is unsupported`);
-    assert.throws(() => recur({ start, freq, count: 2 }), rangeError(re));
-    assert.throws(() => recur({ start: start.toZonedDateTime("Asia/Jerusalem"), freq, count: 2 }), rangeError(re));
-  }
+  assert.deepEqual(
+    recur({ start, freq: "monthly", count: 2 }).toArray().map((d) => d.monthCode),
+    ["M05L", "M06"],
+  );
+});
+
+test("a yearly rule that starts in Hebrew Adar I (M05L) throws", () => {
+  const start = D("2024-02-10", "hebrew");
+  const re = /yearly .*leap month \(M05L, "hebrew" calendar\) is unsupported/;
+  assert.throws(() => recur({ start, freq: "yearly", count: 2 }), rangeError(re));
+  assert.throws(() => recur({ start: start.toZonedDateTime("Asia/Jerusalem"), freq: "yearly", count: 2 }), rangeError(re));
   assert.equal(recur({ start, freq: "weekly", count: 6 }).toArray().at(-1)!.monthCode, "M06");
   assert.equal(recur({ start, freq: "daily", count: 40 }).toArray().length, 40);
-  // A monthly rule from the month before still passes through Adar I.
-  assert.deepEqual(
-    recur({ start: D("2024-01-11", "hebrew"), freq: "monthly", count: 3 }).toArray().map((d) => d.monthCode),
-    ["M05", "M05L", "M06"],
-  );
 });
 
 // The package runs on native Temporal and on the polyfill, whose calendar data differ.
@@ -144,6 +145,24 @@ for (const [impl, T] of [["polyfill", Temporal], ["native", native]] as const) {
     assert.equal(formatRule(byUntil), "FREQ=YEARLY;UNTIL=20260410");
     assert.deepEqual(labels(ruleFromString(formatRule(byUntil), start)), labels(byUntil));
     assert.deepEqual(labels({ start, freq: "yearly", until: last.subtract({ days: 1 }) }), ["5784 M07-23", "5785 M07-23"]);
+  });
+
+  test(`monthly from Adar I matches a day-by-day search, and splitSeries can cut there (${impl})`, () => {
+    for (const day of [1, 30]) {
+      const start = T.PlainDate.from({ calendar: "hebrew", year: 5784, monthCode: "M05L", day });
+      const until = start.add({ days: 1200 });
+      const expected: string[] = [];
+      for (let d = start; T.PlainDate.compare(d, until) <= 0; d = d.add({ days: 1 })) {
+        if (d.day === day) expected.push(d.toString());
+      }
+      assert.ok(expected.length > 15);
+      assert.deepEqual(recur({ start, freq: "monthly", until }).toArray().map(String), expected);
+    }
+    const rule: RecurRule<Temporal.PlainDate> = { start: on("2024-01-11", "hebrew"), freq: "monthly", count: 4 };
+    const all = recur(rule).toArray();
+    assert.deepEqual(all.map((d) => d.monthCode), ["M05", "M05L", "M06", "M07"]);
+    const { before, after } = splitSeries(rule, all[1]!);
+    assert.deepEqual([...recur(before), ...recur(after)].map(String), all.map(String));
   });
 
   test(`yearly by named month keeps date-time starts and splitSeries working (${impl})`, () => {

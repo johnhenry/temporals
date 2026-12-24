@@ -34,8 +34,9 @@ import { Seq } from "./seq.js";
 export interface RecurRule<T extends TemporalPoint = TemporalPoint> {
   /**
    * First instance / anchor (DTSTART). Must be date-bearing. A `yearly` rule
-   * without `byMonth` repeats the start's named month (`monthCode`); `yearly`
-   * and `monthly` rules can't start in a leap month (`M06L`).
+   * without `byMonth` repeats the start's named month (`monthCode`). `yearly`
+   * rules can't start in a leap month (`M06L`), nor can `monthly` ones in the
+   * Chinese and Dangi calendars; a `monthly` rule can start in Hebrew Adar I.
    */
   start: T;
   /** How often the base period repeats. */
@@ -491,8 +492,9 @@ function validate(rule: RecurRule): void {
       );
     }
     // Most years don't have this month (Chinese and Dangi leap months, Hebrew
-    // Adar I), so there is no date to repeat in them.
-    if (ref.monthCode.endsWith("L")) {
+    // Adar I), so a yearly rule has no date to repeat in them. A monthly rule
+    // steps through consecutive months, so from Adar I it is well defined.
+    if (ref.monthCode.endsWith("L") && (rule.freq === "yearly" || ref.calendarId !== "hebrew")) {
       throw new RangeError(
         `temporals: a ${rule.freq} recurrence that starts in a leap month (${ref.monthCode}, "${ref.calendarId}" calendar) is unsupported`,
       );
