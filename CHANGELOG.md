@@ -120,6 +120,9 @@
   `temporals-mallory.mallory-pkg.json`, the manifest `mallory-package.yaml`, the
   `package.json` field `mallory`, the CLI wrapper `scripts/mallory.mjs`, and the build reads
   `MALLORY_BIN` (the old `VIAFRAME` still works, with a deprecation note).
+- Build: tsup 9 and esbuild 0.28.2, which clears the advisory for esbuild (dev-only,
+  GHSA-g7r4-m6w7-qqqr). The built JavaScript is byte for byte the same, and the type
+  declarations export the same types from differently named files. (#38)
 
 ## 0.3.0
 

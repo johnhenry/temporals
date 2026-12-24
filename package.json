@@ -110,10 +110,10 @@
   },
   "devDependencies": {
     "@types/node": "^26.0.1",
-    "esbuild": "^0.27.7",
+    "esbuild": "^0.28.2",
     "fast-check": "^5.0.1",
     "temporal-polyfill": "^1.0.1",
-    "tsup": "^8.5.1",
+    "tsup": "^9.0.0",
     "tsx": "^4.22.4",
     "typedoc": "^0.28.19",
     "typescript": "^6.0.3"
