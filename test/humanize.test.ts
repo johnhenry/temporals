@@ -130,3 +130,21 @@ test("parseDuration: unit words and separators", () => {
   assert.equal(parseDuration("-5m").minutes, -5);
   assert.equal(parseDuration("1.0h").hours, 1);
 });
+
+test("humanizeDuration: a locale without Intl.DurationFormat renders in English", () => {
+  const d = Dur({ hours: 2, minutes: 1 });
+  const had = Object.getOwnPropertyDescriptor(Intl, "DurationFormat");
+  if (had) assert.notEqual(humanizeDuration(d, { locale: "fr" }), "2 hours, 1 minute");
+  Object.defineProperty(Intl, "DurationFormat", { value: undefined, configurable: true, writable: true });
+  try {
+    for (const locale of ["fr", "ja", ["de", "en"]]) {
+      assert.equal(humanizeDuration(d, { locale }), "2 hours, 1 minute");
+      assert.equal(humanizeDuration(d, { locale, short: true }), "2h 1m");
+      assert.equal(humanizeDuration(d, { locale, max: 1 }), "2 hours");
+      assert.equal(humanizeDuration(Dur({ seconds: 0 }), { locale }), "0 seconds");
+    }
+  } finally {
+    if (had) Object.defineProperty(Intl, "DurationFormat", had);
+    else delete (Intl as { DurationFormat?: unknown }).DurationFormat;
+  }
+});

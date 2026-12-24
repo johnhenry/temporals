@@ -22,3 +22,4 @@ npm run examples               # run them all (used in CI to prevent drift)
 | [`ics.mjs`](ics.mjs) | iCalendar (`.ics`) import/export round-trip |
 | [`availability.mjs`](availability.mjs) | Working hours − meetings = open slots |
 | [`scheduler/`](scheduler) | A minimal reference scheduler (the *when* vs *do it* boundary) |
+| [`animations/dst-data.mjs`](animations/dst-data.mjs) | The data for a DST gap/overlap animation, from `transitionsBetween` and `recur` |
