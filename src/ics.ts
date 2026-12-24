@@ -1,9 +1,13 @@
-import type { Temporal } from "temporal-polyfill";
 import type { TemporalPoint } from "./types.js";
-import { kindOf } from "./internal.js";
 import { formatRule, recur, ruleFromString, type RecurRule } from "./recur.js";
+import {
+  formatDateLines,
+  joinLines,
+  parseContentLine,
+  parseDateValue,
+  splitLines,
+} from "./rfc5545.js";
 import type { Seq } from "./seq.js";
-import { getTemporal } from "./temporal.js";
 
 /**
  * Minimal iCalendar (RFC 5545) import/export for recurring events — DTSTART,
@@ -28,37 +32,6 @@ export interface ICSEvent<T extends TemporalPoint = TemporalPoint> {
   rdate?: T[];
 }
 
-const pad = (n: number, len = 2) => String(Math.abs(n)).padStart(len, "0");
-
-function packDateTime(dt: { year: number; month: number; day: number; hour: number; minute: number; second: number }): string {
-  return `${pad(dt.year, 4)}${pad(dt.month)}${pad(dt.day)}T${pad(dt.hour)}${pad(dt.minute)}${pad(dt.second)}`;
-}
-
-/** ICS property params + value text for a Temporal point. */
-function icsValue(v: TemporalPoint): { params: string; text: string } {
-  const k = kindOf(v);
-  if (k === "date") {
-    const d = v as Temporal.PlainDate;
-    return { params: ";VALUE=DATE", text: `${pad(d.year, 4)}${pad(d.month)}${pad(d.day)}` };
-  }
-  if (k === "zoneddatetime") {
-    const z = v as Temporal.ZonedDateTime;
-    return { params: `;TZID=${z.timeZoneId}`, text: packDateTime(z.toPlainDateTime()) };
-  }
-  if (k === "instant") {
-    const inst = v as Temporal.Instant;
-    return { params: "", text: `${packDateTime(inst.toZonedDateTimeISO("UTC").toPlainDateTime())}Z` };
-  }
-  return { params: "", text: packDateTime(v as Temporal.PlainDateTime) };
-}
-
-function groupDates(name: string, dates: TemporalPoint[]): string {
-  if (dates.length === 0) return "";
-  const params = icsValue(dates[0]!).params;
-  const text = dates.map((d) => icsValue(d).text).join(",");
-  return `${name}${params}:${text}`;
-}
-
 /** Escape a TEXT value (RFC 5545 section 3.3.11): backslash, `;`, `,` and line breaks. */
 function escapeText(text: string): string {
   return text
@@ -71,27 +44,6 @@ function escapeText(text: string): string {
 /** Reverse {@link escapeText}. An unknown escape keeps the character after the backslash. */
 function unescapeText(text: string): string {
   return text.replace(/\\([\s\S])/g, (_, c: string) => (c === "n" || c === "N" ? "\n" : c));
-}
-
-const utf8Length = (ch: string) => {
-  const cp = ch.codePointAt(0)!;
-  return cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
-};
-
-/** Fold a content line to at most 75 octets per line (RFC 5545 section 3.1). */
-function fold(line: string): string {
-  let out = "";
-  let octets = 0;
-  for (const ch of line) {
-    const n = utf8Length(ch);
-    if (octets + n > 75) {
-      out += "\r\n ";
-      octets = 1; // the leading space counts toward the next line
-    }
-    out += ch;
-    octets += n;
-  }
-  return out;
 }
 
 function randomUid(): string {
@@ -119,62 +71,30 @@ export function toICS(events: ICSEvent[]): string {
     lines.push(`UID:${escapeText(e.uid || randomUid())}`);
     lines.push(`DTSTAMP:${dtstamp}`);
     if (e.summary) lines.push(`SUMMARY:${escapeText(e.summary)}`);
-    const s = icsValue(e.start);
-    lines.push(`DTSTART${s.params}:${s.text}`);
-    if (e.end) {
-      const en = icsValue(e.end);
-      lines.push(`DTEND${en.params}:${en.text}`);
-    }
+    lines.push(...formatDateLines("DTSTART", [e.start]));
+    if (e.end) lines.push(...formatDateLines("DTEND", [e.end]));
     if (e.rrule) {
       const rrule = typeof e.rrule === "string" ? e.rrule.replace(/^RRULE:/i, "") : formatRule(e.rrule);
       if (/[\r\n]/.test(rrule)) throw new RangeError("temporals: an RRULE string must not contain a line break");
       lines.push(`RRULE:${rrule}`);
     }
-    if (e.exdate?.length) lines.push(groupDates("EXDATE", e.exdate));
-    if (e.rdate?.length) lines.push(groupDates("RDATE", e.rdate));
+    if (e.exdate) lines.push(...formatDateLines("EXDATE", e.exdate));
+    if (e.rdate) lines.push(...formatDateLines("RDATE", e.rdate));
     lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");
-  return lines.map(fold).join("\r\n");
-}
-
-function parseICSDate(params: Record<string, string>, text: string): TemporalPoint {
-  const T = getTemporal();
-  const iso = (s: string) =>
-    `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` +
-    (s.length > 8 ? `T${s.slice(9, 11)}:${s.slice(11, 13)}:${s.slice(13, 15)}` : "");
-  if (params["VALUE"] === "DATE") return T.PlainDate.from(iso(text));
-  if (params["TZID"]) return T.ZonedDateTime.from(`${iso(text)}[${params["TZID"]}]`);
-  if (text.endsWith("Z")) return T.Instant.from(`${iso(text.slice(0, -1))}Z`);
-  return T.PlainDateTime.from(iso(text));
-}
-
-function splitProp(line: string): { name: string; params: Record<string, string>; value: string } {
-  const colon = line.indexOf(":");
-  const head = line.slice(0, colon);
-  const value = line.slice(colon + 1);
-  const [name, ...paramParts] = head.split(";");
-  const params: Record<string, string> = {};
-  for (const p of paramParts) {
-    const eq = p.indexOf("=");
-    params[p.slice(0, eq).toUpperCase()] = p.slice(eq + 1);
-  }
-  return { name: name!.toUpperCase(), params, value };
+  return joinLines(lines);
 }
 
 /** Parse an iCalendar string into events (Temporal values, RRULE as a string). */
 export function fromICS(text: string): ICSEvent[] {
-  // Unfold RFC 5545 line continuations (CRLF + space/tab).
-  const unfolded = text.replace(/\r?\n[ \t]/g, "");
-  const lines = unfolded.split(/\r?\n/);
   const events: ICSEvent[] = [];
   let cur: ICSEvent | null = null;
   // Depth of components nested inside the current VEVENT (VALARM, …). Their
   // properties belong to them, not to the event.
   let nested = 0;
 
-  for (const raw of lines) {
-    const line = raw.trim();
+  for (const line of splitLines(text)) {
     if (cur && /^BEGIN:/i.test(line)) {
       nested++;
       continue;
@@ -193,7 +113,7 @@ export function fromICS(text: string): ICSEvent[] {
       continue;
     }
     if (!cur || !line.includes(":")) continue;
-    const { name, params, value } = splitProp(line);
+    const { name, params, value } = parseContentLine(line);
     switch (name) {
       case "UID":
         cur.uid = unescapeText(value);
@@ -202,19 +122,19 @@ export function fromICS(text: string): ICSEvent[] {
         cur.summary = unescapeText(value);
         break;
       case "DTSTART":
-        cur.start = parseICSDate(params, value);
+        cur.start = parseDateValue(params, value);
         break;
       case "DTEND":
-        cur.end = parseICSDate(params, value);
+        cur.end = parseDateValue(params, value);
         break;
       case "RRULE":
         cur.rrule = value;
         break;
       case "EXDATE":
-        (cur.exdate ??= []).push(...value.split(",").map((v) => parseICSDate(params, v)));
+        (cur.exdate ??= []).push(...value.split(",").map((v) => parseDateValue(params, v)));
         break;
       case "RDATE":
-        (cur.rdate ??= []).push(...value.split(",").map((v) => parseICSDate(params, v)));
+        (cur.rdate ??= []).push(...value.split(",").map((v) => parseDateValue(params, v)));
         break;
     }
   }

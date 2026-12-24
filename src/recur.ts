@@ -20,6 +20,7 @@ import {
   weekdayNumber,
   withDate,
 } from "./internal.js";
+import { formatUntil } from "./rfc5545.js";
 import { Seq } from "./seq.js";
 
 /**
@@ -43,7 +44,10 @@ export interface RecurRule<T extends TemporalPoint = TemporalPoint> {
   until?: T;
   /** Limit to these months (1–12). */
   byMonth?: number[];
-  /** ISO week numbers (1–53, or negative from year end). YEARLY only. */
+  /**
+   * ISO week numbers (1–53, or negative from year end). YEARLY only, and only
+   * for a start in the ISO 8601 calendar: other calendars have no week numbers.
+   */
   byWeekNo?: number[];
   /** Days of the year (1–366, or negative from year end). */
   byYearDay?: number[];
@@ -466,6 +470,23 @@ function validate(rule: RecurRule): void {
   if (rule.byWeekNo && rule.freq !== "yearly") {
     throw new RangeError("temporals: BYWEEKNO is only valid with FREQ=YEARLY");
   }
+  if (rule.byWeekNo?.length || rule.freq === "yearly" || rule.freq === "monthly") {
+    const ref = datePart(rule.start);
+    // Temporal only numbers weeks in the ISO 8601 calendar (`weekOfYear` is
+    // undefined elsewhere), so there is no week rule to apply.
+    if (rule.byWeekNo?.length && ref.weekOfYear === undefined) {
+      throw new RangeError(
+        `temporals: BYWEEKNO needs a start in the ISO 8601 calendar; the "${ref.calendarId}" calendar has no week numbers`,
+      );
+    }
+    // Year/month stepping follows the numeric month, which would move such a
+    // rule to a different month in years without this leap month.
+    if ((ref.calendarId === "chinese" || ref.calendarId === "dangi") && ref.monthCode.endsWith("L")) {
+      throw new RangeError(
+        `temporals: a ${rule.freq} recurrence that starts in a leap month (${ref.monthCode}, "${ref.calendarId}" calendar) is unsupported`,
+      );
+    }
+  }
   if (rule.bySetPos && SUB_DAILY.has(rule.freq)) {
     throw new RangeError("temporals: BYSETPOS with sub-daily frequencies is not supported");
   }
@@ -590,7 +611,8 @@ function* ruleStreamGen<T extends TemporalPoint>(rule: RecurRule<T>): Generator<
 
 /**
  * Merge the rule stream with RDATE extras, drop EXDATE matches and duplicates,
- * and apply `until` / `count`.
+ * and apply `until` / `count`. `until` ends the rule only: as in RFC 5545, an
+ * RDATE after it is still an occurrence.
  */
 function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRule<T>): Generator<T> {
   const start = rule.start;
@@ -603,7 +625,8 @@ function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRul
   let nr = base.next();
 
   while (true) {
-    const hasRule = !nr.done;
+    // Ascending, so once a rule date passes `until` this stays false and the rule is not pulled again.
+    const hasRule = !nr.done && (until === undefined || cmp(nr.value, until) <= 0);
     const hasExtra = ei < extras.length;
     if (!hasRule && !hasExtra) return;
 
@@ -616,7 +639,6 @@ function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRul
       v = extras[ei]!;
       fromRule = false;
     }
-    if (until !== undefined && cmp(v, until) > 0) return;
     if (fromRule) nr = base.next();
     else ei++;
 
@@ -832,23 +854,14 @@ export function recurFromString<T extends TemporalPoint>(rrule: string, dtstart:
   return recur(ruleFromString(rrule, dtstart));
 }
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
 /**
- * Format an UNTIL point per RFC 5545. `ZonedDateTime` values are normalised
- * to UTC and emitted in the basic `YYYYMMDDTHHMMSSZ` form — RFC 5545 requires
- * UNTIL to be a UTC date-time when DTSTART carries a time zone; the extended
- * Temporal string (with its trailing `[Time_Zone_ID]`) is not valid ICS.
+ * Serialise a rule's recurrence parameters back to an RFC 5545 RRULE string.
+ *
+ * `until` is written in the RFC 5545 basic form, whole seconds, ISO calendar:
+ * `UNTIL=20260106` for a `PlainDate`, `UNTIL=20260106T090000` for a
+ * `PlainDateTime`, and UTC (`UNTIL=20260103T110000Z`) for a `ZonedDateTime` or
+ * an `Instant`.
  */
-function formatUntil(until: TemporalPoint): string {
-  if (kindOf(until) === "zoneddatetime") {
-    const pdt = (until as Temporal.ZonedDateTime).toInstant().toZonedDateTimeISO("UTC").toPlainDateTime();
-    return `${String(pdt.year).padStart(4, "0")}${pad2(pdt.month)}${pad2(pdt.day)}T${pad2(pdt.hour)}${pad2(pdt.minute)}${pad2(pdt.second)}Z`;
-  }
-  return until.toString();
-}
-
-/** Serialise a rule's recurrence parameters back to an RFC 5545 RRULE string. */
 export function formatRule(rule: RecurRule): string {
   const parts: string[] = [`FREQ=${FREQ_TO_STR[rule.freq]}`];
   if (rule.interval && rule.interval !== 1) parts.push(`INTERVAL=${rule.interval}`);
@@ -858,7 +871,7 @@ export function formatRule(rule: RecurRule): string {
   if (rule.byWeekNo) parts.push(`BYWEEKNO=${rule.byWeekNo.join(",")}`);
   if (rule.byYearDay) parts.push(`BYYEARDAY=${rule.byYearDay.join(",")}`);
   if (rule.byMonthDay) parts.push(`BYMONTHDAY=${rule.byMonthDay.join(",")}`);
-  if (rule.byWeekday) {
+  if (rule.byWeekday?.length) { // recur() reads an empty list as no BYDAY
     const tokens = rule.byWeekday.map((w) =>
       typeof w === "string" ? w : `${w.nth ?? ""}${w.weekday}`,
     );

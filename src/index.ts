@@ -30,6 +30,7 @@ export {
   type RecurRule,
   type RecurFn,
 } from "./recur.js";
+export { parseRecurrenceSet, formatRecurrenceSet } from "./recurrence-set.js";
 
 // Fluent builders
 export {

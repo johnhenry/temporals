@@ -182,7 +182,7 @@ test("sub-daily: byMinute and bySecond filter, and `secondly` steps in seconds",
   assert.deepEqual(strs(halfMinute), ["2026-01-01T00:00:30", "2026-01-01T00:01:30"]);
 });
 
-test("sub-daily: `until` ends the sequence, inclusive, and later extras are dropped", () => {
+test("sub-daily: `until` ends the sequence, inclusive; an extra date after it stays (#17)", () => {
   const out = recur({
     start: DT("2026-01-01T00:00:00"),
     freq: "hourly",
@@ -195,6 +195,7 @@ test("sub-daily: `until` ends the sequence, inclusive, and later extras are drop
     "2026-01-01T01:30:00",
     "2026-01-01T02:00:00",
     "2026-01-01T03:00:00",
+    "2026-01-02T00:00:00",
   ]);
 });
 
