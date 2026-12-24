@@ -179,6 +179,7 @@ formatRecurrenceSet(rule);  // the same lines, CRLF, folded at 75 octets
 - `formatRecurrenceSet` throws for what the text can't carry exactly: a non-ISO
   calendar, fractions of a second, the second of two repeated wall-clock times.
   `dstGap` / `dstOverlap` have no RFC 5545 form and are not written.
+- `until` ends the rule, not the extra dates: an `RDATE` after `UNTIL` is still returned.
 - `count` counts the occurrences returned, after `EXDATE` and with `RDATE`, as
   everywhere in this library; RFC 5545 applies `COUNT` to the `RRULE` alone.
 

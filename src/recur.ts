@@ -611,7 +611,8 @@ function* ruleStreamGen<T extends TemporalPoint>(rule: RecurRule<T>): Generator<
 
 /**
  * Merge the rule stream with RDATE extras, drop EXDATE matches and duplicates,
- * and apply `until` / `count`.
+ * and apply `until` / `count`. `until` ends the rule only: as in RFC 5545, an
+ * RDATE after it is still an occurrence.
  */
 function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRule<T>): Generator<T> {
   const start = rule.start;
@@ -624,7 +625,8 @@ function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRul
   let nr = base.next();
 
   while (true) {
-    const hasRule = !nr.done;
+    // Ascending, so once a rule date passes `until` this stays false and the rule is not pulled again.
+    const hasRule = !nr.done && (until === undefined || cmp(nr.value, until) <= 0);
     const hasExtra = ei < extras.length;
     if (!hasRule && !hasExtra) return;
 
@@ -637,7 +639,6 @@ function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRul
       v = extras[ei]!;
       fromRule = false;
     }
-    if (until !== undefined && cmp(v, until) > 0) return;
     if (fromRule) nr = base.next();
     else ei++;
 
@@ -870,7 +871,7 @@ export function formatRule(rule: RecurRule): string {
   if (rule.byWeekNo) parts.push(`BYWEEKNO=${rule.byWeekNo.join(",")}`);
   if (rule.byYearDay) parts.push(`BYYEARDAY=${rule.byYearDay.join(",")}`);
   if (rule.byMonthDay) parts.push(`BYMONTHDAY=${rule.byMonthDay.join(",")}`);
-  if (rule.byWeekday) {
+  if (rule.byWeekday?.length) { // recur() reads an empty list as no BYDAY
     const tokens = rule.byWeekday.map((w) =>
       typeof w === "string" ? w : `${w.nth ?? ""}${w.weekday}`,
     );

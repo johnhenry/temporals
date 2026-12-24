@@ -194,7 +194,13 @@ export function formatRecurrenceSet(rule: RecurRule): string {
       `temporals: formatRecurrenceSet cannot write UNTIL ${rule.until.toString()}: its kind differs from the start's`,
     );
   }
-  out.push(`RRULE:${formatRule(rule)}`);
+  const rrule = formatRule(rule);
+  if (/UNTIL=[+-]/.test(rrule)) {
+    throw new RangeError(
+      `temporals: formatRecurrenceSet cannot write UNTIL ${rule.until!.toString()}: its year is outside 0-9999`,
+    );
+  }
+  out.push(`RRULE:${rrule}`);
   out.push(...lines("EXDATE", rule.exclude ?? []), ...lines("RDATE", rule.include ?? []));
   return joinLines(out);
 }

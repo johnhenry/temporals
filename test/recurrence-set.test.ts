@@ -288,3 +288,29 @@ test("property: parse(format(rule)) gives the same occurrences and format is a f
     ),
   );
 });
+
+// --- UNTIL bounds the rule, not the extra dates (#17) -------------------------
+
+test("an RDATE after UNTIL is still an occurrence", () => {
+  const rule = parseRecurrenceSet(
+    text("DTSTART;VALUE=DATE:20260101", "RRULE:FREQ=DAILY;UNTIL=20260103", "RDATE;VALUE=DATE:20260110,20260102,20260108"),
+  );
+  assert.deepEqual(strs(rule), ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-08", "2026-01-10"]);
+  // EXDATE still removes one, and a later rule date does not come back with it.
+  assert.deepEqual(strs({ ...rule, exclude: [D("2026-01-08")] }), ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-10"]);
+  // The same for sub-daily rules, which take another path through recur().
+  assert.deepEqual(
+    strs({ start: DT("2026-01-01T09:00"), freq: "hourly", until: DT("2026-01-01T10:00"), include: [DT("2026-01-01T15:00")] }),
+    ["2026-01-01T09:00:00", "2026-01-01T10:00:00", "2026-01-01T15:00:00"],
+  );
+});
+
+test("formatRecurrenceSet: an empty byWeekday reads back, and an UNTIL year outside 0-9999 throws", () => {
+  const rule: RecurRule = { start: D("2026-01-01"), freq: "daily", count: 2, byWeekday: [] };
+  assert.deepEqual(strs(parseRecurrenceSet(formatRecurrenceSet(rule))), strs(rule));
+  throws(
+    () => formatRecurrenceSet({ start: NY("2026-01-01T09:00"), freq: "yearly", until: NY("9999-12-31T23:59:59") }),
+    "UNTIL",
+    "0-9999",
+  );
+});

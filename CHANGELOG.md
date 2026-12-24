@@ -22,6 +22,8 @@
   `RRULE`, `EXDATE` and `RDATE` lines (UTC, floating, `TZID=` and `VALUE=DATE`) as a
   `RecurRule` with `include` / `exclude`. A line that can't be used throws a `RangeError`
   naming it. `./ics` uses the same line and date code. (#17)
+- Fix: `until` ends the rule only. An `include` date (RDATE) after it is now an occurrence, as in
+  RFC 5545; it used to be dropped. `count` still counts `include` dates. (#17)
 - Fix (`./ics`): `toICS` took the parameters of an `EXDATE` / `RDATE` list from its first value,
   so a list mixing time zones or kinds was written with wrong times. It now writes one line per
   `TZID` / `VALUE`. (#17)
