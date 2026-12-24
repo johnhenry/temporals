@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- New: `canadaFederalHolidays()` in `@johnhenry/temporals/business`: the 10 general holidays of
+  the Canada Labour Code, each moved to the next working day when it lands on a weekend.
+  Provincial holidays, Easter Monday and the Civic Holiday are not included. (#43)
 - Change: `formatRule`, and so `toICS` with a rule object, writes every `UNTIL` in the RFC
   5545 basic form: `UNTIL=20260106` for a `PlainDate`, `UNTIL=20260106T090000` for a
   `PlainDateTime` and `UNTIL=20260103T110000Z` for an `Instant`, in the ISO calendar and whole

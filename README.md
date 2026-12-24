@@ -371,6 +371,7 @@ Ready-made sets (all rule-based, with observed or substitute days):
 | `ukBankHolidays()` or `ukBankHolidays("england-wales")` | England and Wales |
 | `ukBankHolidays("scotland")` | Scotland: also 2 January and St Andrew's Day, Summer on the first Monday of August, no Easter Monday |
 | `ukBankHolidays("northern-ireland")` | Northern Ireland: also St Patrick's Day and 12 July |
+| `canadaFederalHolidays()` | Canada: the 10 general holidays of the Canada Labour Code; a weekend holiday moves to the next working day |
 
 One-off days set by proclamation are not in these sets, for example Scotland's
 World Cup bank holiday on 15 June 2026. A `HolidayRule` is a function from a year to
@@ -542,6 +543,10 @@ Being upfront about the edges:
   15 June 2026), and it applies today's rules to every year. See
   [working time](#johnhenrytemporalsbusiness--working-time) for adding a one-off
   day. A ready-made set exists only for the regions listed there.
+- **`canadaFederalHolidays()` is federal only, and picks one substitute day.** For a
+  holiday on a weekend the Canada Labour Code lets an employer give the working day
+  before or after it; the set always uses the one after. Provincial holidays, Easter
+  Monday and the August Civic Holiday are not in it.
 - **Conflict resolution is out of scope.** `conflicts()` detects overlapping
   bookings; coalescing, first-fit placement, and priority policy stay app-level.
 - **`.ics` is a subset.** `fromICS` reads `VEVENT`s only, and from each one only

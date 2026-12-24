@@ -168,12 +168,12 @@ export function usFederalHolidays(): Holidays {
 
 /**
  * Two consecutive holidays that each get their own substitute day (Christmas Day
- * and Boxing Day; in Scotland also 1 and 2 January). When either lands on a
+ * and Boxing Day in the UK and Canada; in Scotland also 1 and 2 January). When either lands on a
  * weekend it is observed two days later, so a weekend pair never shares one
  * Monday the way two `observed: "uk"` rules would: a weekend 25 December is
  * observed on the 27th, a weekend 26 December on the 28th.
  */
-function ukPairedHolidays(month: number, day: number): [HolidayRule, HolidayRule] {
+function pairedHolidays(month: number, day: number): [HolidayRule, HolidayRule] {
   const shifted = (dayOfMonth: number): HolidayRule => (year) => {
     const d = pd().from({ year, month, day: dayOfMonth });
     return d.dayOfWeek >= 6 ? d.add({ days: 2 }) : d;
@@ -206,11 +206,11 @@ export function ukBankHolidays(region: UkRegion = "england-wales"): Holidays {
   const goodFriday = easterHoliday(-2);
   const earlyMay = nthWeekdayHoliday(5, "MO", 1);
   const spring = nthWeekdayHoliday(5, "MO", -1);
-  const christmasAndBoxingDay = ukPairedHolidays(12, 25);
+  const christmasAndBoxingDay = pairedHolidays(12, 25);
 
   if (region === "scotland") {
     return Holidays.of(
-      ...ukPairedHolidays(1, 1), // New Year's Day, 2 January
+      ...pairedHolidays(1, 1), // New Year's Day, 2 January
       goodFriday,
       earlyMay,
       spring,
@@ -240,6 +240,44 @@ export function ukBankHolidays(region: UkRegion = "england-wales"): Holidays {
     nthWeekdayHoliday(8, "MO", -1), // Summer bank holiday
     ...regional,
     ...christmasAndBoxingDay,
+  );
+}
+
+/**
+ * The Monday before 25 May (Victoria Day): the 18th to the 24th, so not always
+ * the third or the last Monday of the month.
+ */
+const victoriaDay: HolidayRule = (year) => {
+  const d = pd().from({ year, month: 5, day: 24 });
+  return d.subtract({ days: d.dayOfWeek - 1 });
+};
+
+/**
+ * The 10 Canadian federal general holidays (Canada Labour Code): New Year's Day,
+ * Good Friday, Victoria Day, Canada Day, Labour Day, National Day for Truth and
+ * Reconciliation (30 September), Thanksgiving, Remembrance Day, Christmas Day
+ * and Boxing Day.
+ *
+ * A holiday on a weekend is observed on the next working day, and a weekend
+ * Christmas and Boxing Day on the next two. The Code itself lets an employer
+ * choose the working day before or after; moving forward is what federal public
+ * service agreements and Payments Canada do.
+ *
+ * Provincial holidays are not included, nor are Easter Monday and the Civic
+ * Holiday in August, which some federal employers and calendars add.
+ */
+export function canadaFederalHolidays(): Holidays {
+  const nextWorkingDay = { observed: "uk" } as const; // Saturday and Sunday both move to Monday
+  return Holidays.of(
+    fixedHoliday(1, 1, nextWorkingDay), // New Year's Day
+    easterHoliday(-2), // Good Friday
+    victoriaDay,
+    fixedHoliday(7, 1, nextWorkingDay), // Canada Day
+    nthWeekdayHoliday(9, "MO", 1), // Labour Day
+    fixedHoliday(9, 30, nextWorkingDay), // National Day for Truth and Reconciliation
+    nthWeekdayHoliday(10, "MO", 2), // Thanksgiving
+    fixedHoliday(11, 11, nextWorkingDay), // Remembrance Day
+    ...pairedHolidays(12, 25), // Christmas Day and Boxing Day
   );
 }
 
