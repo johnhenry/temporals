@@ -9,6 +9,7 @@ import {
   easterHoliday,
   usFederalHolidays,
   ukBankHolidays,
+  canadaFederalHolidays,
   WorkingHours,
   businessDuration,
   meetingSlots,
@@ -193,6 +194,64 @@ test("ukBankHolidays: a one-off day is added with a HolidayRule (the README's ex
 
 test("ukBankHolidays: a region that is not supported throws RangeError", () => {
   assert.throws(() => ukBankHolidays("wales" as never), RangeError);
+});
+
+// The 10 holidays are those of
+// https://www.canada.ca/en/services/jobs/workplace/federal-labour-standards/vacations-holidays.html
+// 2026 and 2027 are the closure dates for federal holidays published by Payments Canada,
+// https://www.payments.ca/system-closure-schedule; the unmoved 2026 dates also match
+// https://www.canada.ca/en/revenue-agency/services/tax/public-holidays.html (all read 2026-12-23).
+const CANADA_PUBLISHED: Record<number, string[]> = {
+  // Boxing Day (Saturday) is observed on Monday 28
+  2026: ["2026-01-01", "2026-04-03", "2026-05-18", "2026-07-01", "2026-09-07", "2026-09-30", "2026-10-12", "2026-11-11", "2026-12-25", "2026-12-28"],
+  // Christmas Day (Saturday) and Boxing Day (Sunday) are observed on Monday 27 and Tuesday 28
+  2027: ["2027-01-01", "2027-03-26", "2027-05-24", "2027-07-01", "2027-09-06", "2027-09-30", "2027-10-11", "2027-11-11", "2027-12-27", "2027-12-28"],
+};
+
+// Worked out from the published rules (for Victoria Day, Thanksgiving and weekends:
+// https://www.canada.ca/en/library-archives/services/public/visit/holiday-closures.html),
+// not copied from a list of dates: the pages above no longer show 2024 and 2025, and do
+// not show 2028 yet.
+const CANADA_BY_RULE: Record<number, string[]> = {
+  2024: ["2024-01-01", "2024-03-29", "2024-05-20", "2024-07-01", "2024-09-02", "2024-09-30", "2024-10-14", "2024-11-11", "2024-12-25", "2024-12-26"],
+  2025: ["2025-01-01", "2025-04-18", "2025-05-19", "2025-07-01", "2025-09-01", "2025-09-30", "2025-10-13", "2025-11-11", "2025-12-25", "2025-12-26"],
+  // 1 January, 1 July, 30 September and 11 November are all Saturdays
+  2028: ["2028-01-03", "2028-04-14", "2028-05-22", "2028-07-03", "2028-09-04", "2028-10-02", "2028-10-09", "2028-11-13", "2028-12-25", "2028-12-26"],
+};
+
+test("canadaFederalHolidays: matches the published dates for 2026 and 2027, and the rules for 2024-2028", () => {
+  const h = canadaFederalHolidays();
+  for (const [year, dates] of Object.entries({ ...CANADA_PUBLISHED, ...CANADA_BY_RULE })) {
+    assert.deepEqual(h.inYear(Number(year)).map(String), dates, `year ${year}`);
+  }
+});
+
+test("canadaFederalHolidays: Victoria Day is the Monday before 25 May, whichever Monday that is", () => {
+  const h = canadaFederalHolidays();
+  for (let year = 1990; year < 2100; year++) {
+    const may = h.inYear(year).filter((d) => d.month === 5);
+    assert.equal(may.length, 1);
+    assert.equal(may[0]!.dayOfWeek, 1);
+    assert.ok(may[0]!.day >= 18 && may[0]!.day <= 24, String(may[0]));
+  }
+  assert.equal(h.has(D("2026-05-25")), false); // 25 May itself is a Monday: a week earlier
+  assert.equal(h.has(D("2027-05-24")), true); // the fourth Monday
+});
+
+test("canadaFederalHolidays: always 10 distinct working days, the substitute after the weekend", () => {
+  const h = canadaFederalHolidays();
+  for (let year = 1990; year < 2100; year++) {
+    const dates = h.inYear(year);
+    assert.equal(dates.length, 10, `year ${year}`);
+    assert.ok(dates.every((d) => d.year === year && d.dayOfWeek <= 5), `year ${year}`);
+  }
+  // Christmas on a Sunday (2022): Boxing Day stays on Monday 26, Christmas moves to Tuesday 27
+  assert.equal(h.has(D("2022-12-25")), false);
+  assert.equal(h.has(D("2022-12-26")), true);
+  assert.equal(h.has(D("2022-12-27")), true);
+  const cal = new BusinessCalendar({ holidays: h });
+  assert.equal(cal.addBusinessDays(D("2027-12-24"), 1).toString(), "2027-12-29");
+  assert.equal(cal.isBusinessDay(D("2026-04-06")), true); // Easter Monday is not in the set
 });
 
 // --- meetingSlots: step and scorers (#19) ---
