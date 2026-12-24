@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- New: `ukBankHolidays("scotland")` and `ukBankHolidays("northern-ireland")`, with their
+  regional days (2 January, St Andrew's Day; St Patrick's Day, 12 July) and substitute days,
+  tested against gov.uk for 2024-2028. The sets stay rule-based; the README shows how to add
+  a one-off proclaimed day. Exports the `UkRegion` type. (#18)
+- New: `meetingSlots` takes `step` (cut each free window into meetings of exactly `duration`,
+  each with the `window` it came from) and `scorers` (order slots by a weighted sum of scores,
+  applied before `limit`), with the built-in scores `preferMornings`, `timezoneFairness` and
+  `minimizeFragmentation`. Output without these options is unchanged. (#19)
+- New: `schedule.toJSON()` and `Schedule.fromJSON(json)` store and rebuild rule and range
+  schedules in a versioned format; `scheduleFromJSON` in `@johnhenry/temporals/cron` also
+  rebuilds `cronSchedule` ones. A `Schedule.of(fn)` schedule throws a `TypeError` from
+  `toJSON()`, and so from `JSON.stringify`, which used to write `{}` for any schedule. (#20)
+- Docs: the README states that `humanizeDuration` with a `locale` returns English when the
+  runtime has no `Intl.DurationFormat`. Behaviour is unchanged and now has a test. (#22)
+- Examples: `examples/animations/dst-data.mjs`, the data for a DST gap and overlap animation,
+  computed with `transitionsBetween` and `recur`. (#25)
 - Performance: `IntervalSet#intersection`, `#difference` and `#gaps(within)` walk the two
   sorted lists once instead of comparing every pair, and `#contains` is a binary search.
   Results are unchanged. The new large-set test (two sets of 3,000 intervals) took 68 s with

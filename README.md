@@ -78,7 +78,8 @@ npm install temporal-polyfill
   build it locally into `docs/`.
 - **Examples** — runnable, per-feature programs in [`examples/`](examples)
   (`range`, `recur`, `cron`, `intervals`, `business`, `humanize`, `backoff`,
-  `ics`, plus a reference scheduler). `npm run examples` runs them all.
+  `ics`, plus a reference scheduler and the data for a DST animation).
+  `npm run examples` runs the top-level ones.
 - **This README** is the guided tour below.
 
 ## API
@@ -223,6 +224,24 @@ Schedule.rule({ start, freq: "monthly", byWeekday: [{ weekday: "TU", nth: 2 }] }
 Schedule.range({ start, step: { days: 1 } });
 ```
 
+A schedule can be stored as JSON and rebuilt:
+
+```ts
+import { scheduleFromJSON } from "@johnhenry/temporals/cron"; // cron, rules and ranges
+
+const text = JSON.stringify(s);            // calls s.toJSON()
+scheduleFromJSON(JSON.parse(text)).nextN(now, 5);
+
+Schedule.fromJSON(json);                   // core only: rules and ranges
+```
+
+The format is `{ version: 1, type: "rule" | "range" | "cron", … }`, with every
+Temporal value as `{ kind: "ZonedDateTime", value: "2026-…" }`. The core doesn't
+carry the cron parser, so `Schedule.fromJSON` throws a `RangeError` for a cron
+schedule and points at `scheduleFromJSON`. An unknown version, type or field
+throws too. `Schedule.of(fn)` wraps a function, so its `toJSON()` throws a
+`TypeError`.
+
 See [`examples/scheduler`](examples/scheduler) for a minimal reference scheduler
 that runs a `Schedule` (the *when* vs *do it* boundary).
 
@@ -277,7 +296,7 @@ meetings = open slots.
 ```ts
 import {
   BusinessCalendar, Holidays, usFederalHolidays, easterHoliday,
-  WorkingHours, businessDuration, meetingSlots,
+  WorkingHours, businessDuration, meetingSlots, timezoneFairness, preferMornings,
 } from "@johnhenry/temporals/business";
 
 const cal = new BusinessCalendar({ holidays: usFederalHolidays() }); // or build your own rules
@@ -296,16 +315,67 @@ const slots = meetingSlots({
   participants: [{ hours, timeZone: "America/New_York" }, { hours, timeZone: "America/Los_Angeles" }],
   within, duration: { minutes: 30 },
 });
-// Each slot carries per-participant local times, so ranking is a one-liner:
-slots.sort((a, b) => a.latestLocalHour - b.latestLocalHour); // "not too late for anyone"
+// The free windows, earliest first; each carries per-participant local times.
+
+// Opt in to ranked candidates: 30-minute meetings every 15 minutes, best 3 first.
+meetingSlots({
+  participants, within, duration: { minutes: 30 },
+  step: { minutes: 15 },
+  scorers: [
+    { score: timezoneFairness, weight: 2 },
+    { score: preferMornings },                       // weight defaults to 1
+    { score: (slot) => (slot.start.dayOfWeek === 5 ? -1 : 0) }, // your own: not on Friday
+  ],
+  limit: 3,
+});
 ```
 
 Holiday rules reuse the same nth-weekday logic as RRULE (Thanksgiving *is*
 `nthWeekdayHoliday(11, "TH", 4)`); `easterHoliday(-2)` is Good Friday. `observed`
-supports `"us"` / `"uk"` weekend-shift styles. Ready-made sets: `usFederalHolidays()`
-and `ukBankHolidays()` (England and Wales, with substitute days). `meetingSlots` is the availability
-substrate — it hands you `localStarts` / `earliestLocalHour` / `latestLocalHour`
-per slot so *ranking* is trivial, but the ranking *policy* is yours.
+supports `"us"` / `"uk"` weekend-shift styles.
+
+Ready-made sets (all rule-based, with observed or substitute days):
+
+| Set | Region |
+| --- | --- |
+| `usFederalHolidays()` | US federal holidays |
+| `ukBankHolidays()` or `ukBankHolidays("england-wales")` | England and Wales |
+| `ukBankHolidays("scotland")` | Scotland: also 2 January and St Andrew's Day, Summer on the first Monday of August, no Easter Monday |
+| `ukBankHolidays("northern-ireland")` | Northern Ireland: also St Patrick's Day and 12 July |
+
+One-off days set by proclamation are not in these sets, for example Scotland's
+World Cup bank holiday on 15 June 2026. A `HolidayRule` is a function from a year to
+a date or `null`, so build a set from the ready-made dates plus your own rule:
+
+```ts
+const scotland = ukBankHolidays("scotland");
+const worldCup = (year) => (year === 2026 ? Temporal.PlainDate.from("2026-06-15") : null);
+
+const holidays = Holidays.of(
+  // one rule per date of the ready-made set (12 is more than any of them has in a year)
+  ...Array.from({ length: 12 }, (_, i) => (year) => scotland.inYear(year)[i] ?? null),
+  worldCup,
+);
+new BusinessCalendar({ holidays });
+```
+
+By default `meetingSlots` returns whole free windows in chronological order. Two
+options turn that into ranked candidates:
+
+- **`step`** cuts each window into meetings of exactly `duration`, one starting every
+  `step` from the window's start. Each slot then has a `window`, the free window it
+  came from.
+- **`scorers`** orders slots by the weighted sum of `score(slot)`, highest first, ties
+  in chronological order. `limit` then keeps the best ones. Use it with `step`:
+  without it there are only whole windows to compare, each judged by its start.
+
+Built-in scores, each between 0 and 1:
+
+| Score | Prefers |
+| --- | --- |
+| `preferMornings` | early local starts, averaged over the participants (05:00 is 1, midnight is 0; 00:00–05:00 is 0) |
+| `timezoneFairness` | slots whose worst-off participant is closest to midday |
+| `minimizeFragmentation` | slots at an end of their free window, which leave the rest in one piece (needs `step`) |
 
 ### `@johnhenry/temporals/humanize` — durations & relative time
 
@@ -314,12 +384,16 @@ import { humanizeDuration, formatRelative, fromNow, parseDuration } from "@johnh
 
 humanizeDuration(Temporal.Duration.from({ hours: 2, minutes: 3 })); // "2 hours, 3 minutes"
 humanizeDuration(dur, { precision: "millisecond" }); // "1 second, 500 milliseconds" (default ignores sub-second)
-humanizeDuration(dur, { locale: "fr" });          // localized via Intl.DurationFormat when available
+humanizeDuration(dur, { locale: "fr" });          // localized via Intl.DurationFormat (English without it)
 parseDuration("1h30m");                          // Temporal.Duration
 parseDuration("2 hours, 3 minutes");             // unit words work too
 formatRelative(from, to);                         // "in 5 days" (via Intl.RelativeTimeFormat)
 fromNow(someDate);                                // "3 days ago"
 ```
+
+`locale` needs `Intl.DurationFormat` (Node 26 and current browsers have it). On a
+runtime without it, `humanizeDuration` ignores `locale` and returns the English text,
+with no error or warning; `temporals` bundles no translations of its own.
 
 `parseDuration` reads `y mo w d h m s ms` or the English unit words, with
 whole-number values, separated by spaces, commas or `and`. A string it cannot
@@ -422,13 +496,16 @@ Being upfront about the edges:
   `dstSavingsNanoseconds(zdt)` for the raw shift and decide yourself.
 - **Leap seconds** are not modeled (Temporal doesn't — it uses a POSIX-like time
   scale). Durations won't reflect them.
-- **`meetingSlots` finds availability, not the *optimal* time.** It returns the
-  windows when everyone is free; scoring by preference, timezone fairness, or
-  fragmentation is a solver concern left to the caller.
-- **`ukBankHolidays()` is England and Wales only, and rule-based.** Scotland and
-  Northern Ireland are not available yet (asking for them throws `RangeError`),
-  and one-off days set by proclamation (for example in 2002, 2012, 2020, 2022
-  and 2023) are not included; add those as your own `fixedHoliday` rules.
+- **`meetingSlots` returns availability by default; ranking is opt-in.** Without
+  `scorers` you get the windows when everyone is free, in order. With `step` and
+  `scorers` it scores every candidate in `within` one by one; it doesn't place
+  several meetings at once, and `minimizeFragmentation` looks at the time everyone
+  is free, not at each person's own calendar.
+- **Holiday sets are rule-based.** `ukBankHolidays()` misses one-off days set by
+  proclamation (for example in 2002, 2012, 2020, 2022 and 2023, and Scotland's
+  15 June 2026), and it applies today's rules to every year. See
+  [working time](#johnhenrytemporalsbusiness--working-time) for adding a one-off
+  day. A ready-made set exists only for the regions listed there.
 - **Conflict resolution is out of scope.** `conflicts()` detects overlapping
   bookings; coalescing, first-fit placement, and priority policy stay app-level.
 - **`.ics` is a subset.** `fromICS` reads `VEVENT`s only, and from each one only
@@ -436,8 +513,9 @@ Being upfront about the edges:
   nested in an event (`VALARM`) are skipped, `VTIMEZONE` definitions are not
   read (a `TZID` must be an IANA zone name), and `toICS` writes no alarms,
   descriptions or attendees.
-- **`Schedule` isn't serializable** as such (it's an opaque occurrence function);
-  serialize the source instead — cron string, `formatRule(rule)`, or `.ics`.
+- **A `Schedule.of(fn)` schedule isn't serializable** (it's an opaque function), so
+  `toJSON()` throws. Rule, range and cron schedules are. When a zone's rules change
+  after a `ZonedDateTime` was stored, `fromJSON` keeps its wall-clock time.
 - The reference **scheduler** ([`examples/scheduler`](examples/scheduler)) is a
   demo, not a durable/clustered job runner.
 - **The mallory panes** (`@johnhenry/temporals-mallory`) cover working hours,

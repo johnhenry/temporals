@@ -1,6 +1,6 @@
 import type { Temporal } from "temporal-polyfill";
 import type { DurationLike, Weekday } from "./types.js";
-import { cmp, weekdayNumber } from "./internal.js";
+import { add, cmp, scaleDuration, weekdayNumber } from "./internal.js";
 import { Interval } from "./interval.js";
 import { IntervalSet } from "./interval-set.js";
 import { range } from "./range.js";
@@ -167,44 +167,79 @@ export function usFederalHolidays(): Holidays {
 }
 
 /**
- * Christmas Day and Boxing Day as a pair. When either lands on a weekend the
- * substitute days are the next weekdays that are not already one of the two
- * (`observed: "uk"` alone would send both to the same Monday): a weekend
- * 25 December is observed on the 27th, a weekend 26 December on the 28th.
+ * Two consecutive holidays that each get their own substitute day (Christmas Day
+ * and Boxing Day; in Scotland also 1 and 2 January). When either lands on a
+ * weekend it is observed two days later, so a weekend pair never shares one
+ * Monday the way two `observed: "uk"` rules would: a weekend 25 December is
+ * observed on the 27th, a weekend 26 December on the 28th.
  */
-function ukChristmasPair(): [HolidayRule, HolidayRule] {
-  const shifted = (day: number, substitute: number): HolidayRule => (year) => {
-    const d = pd().from({ year, month: 12, day });
-    return d.dayOfWeek >= 6 ? d.with({ day: substitute }) : d;
+function ukPairedHolidays(month: number, day: number): [HolidayRule, HolidayRule] {
+  const shifted = (dayOfMonth: number): HolidayRule => (year) => {
+    const d = pd().from({ year, month, day: dayOfMonth });
+    return d.dayOfWeek >= 6 ? d.add({ days: 2 }) : d;
   };
-  return [shifted(25, 27), shifted(26, 28)];
+  return [shifted(day), shifted(day + 1)];
 }
 
+/** A region with its own bank holidays, for {@link ukBankHolidays}. */
+export type UkRegion = "england-wales" | "scotland" | "northern-ireland";
+
 /**
- * UK bank holidays for England and Wales, with substitute days: New Year's
- * Day, Good Friday, Easter Monday, Early May (first Monday of May), Spring
- * (last Monday of May), Summer (last Monday of August), Christmas Day and
- * Boxing Day.
+ * UK bank holidays for one region (default `"england-wales"`), with substitute
+ * days for holidays that land on a weekend.
+ *
+ * - `"england-wales"`: New Year's Day, Good Friday, Easter Monday, Early May
+ *   (first Monday of May), Spring (last Monday of May), Summer (last Monday of
+ *   August), Christmas Day and Boxing Day.
+ * - `"northern-ireland"`: the same, plus St Patrick's Day (17 March) and the
+ *   Battle of the Boyne (12 July).
+ * - `"scotland"`: New Year's Day, 2 January, Good Friday, Early May, Spring,
+ *   Summer (*first* Monday of August), St Andrew's Day (30 November), Christmas
+ *   Day and Boxing Day. Easter Monday is not a bank holiday there.
  *
  * Rule-based only: one-off days set by royal proclamation (for example the
- * moved or extra days of 2002, 2012, 2020, 2022 and 2023) are not
- * included; add them with {@link fixedHoliday} rules of your own. Only
- * `"england-wales"` is available so far; any other region throws `RangeError`.
+ * moved or extra days of 2002, 2012, 2020, 2022 and 2023, or Scotland's
+ * 15 June 2026) are not included; the README shows how to add one. Any other
+ * region throws `RangeError`.
  */
-export function ukBankHolidays(region: "england-wales" = "england-wales"): Holidays {
-  if (region !== "england-wales") {
-    throw new RangeError(
-      `temporals: ukBankHolidays region "${String(region)}" is not supported (only "england-wales")`,
+export function ukBankHolidays(region: UkRegion = "england-wales"): Holidays {
+  const goodFriday = easterHoliday(-2);
+  const earlyMay = nthWeekdayHoliday(5, "MO", 1);
+  const spring = nthWeekdayHoliday(5, "MO", -1);
+  const christmasAndBoxingDay = ukPairedHolidays(12, 25);
+
+  if (region === "scotland") {
+    return Holidays.of(
+      ...ukPairedHolidays(1, 1), // New Year's Day, 2 January
+      goodFriday,
+      earlyMay,
+      spring,
+      nthWeekdayHoliday(8, "MO", 1), // Summer bank holiday
+      fixedHoliday(11, 30, { observed: "uk" }), // St Andrew's Day
+      ...christmasAndBoxingDay,
     );
   }
+  if (region !== "england-wales" && region !== "northern-ireland") {
+    throw new RangeError(
+      `temporals: ukBankHolidays region "${String(region)}" is not supported (use "england-wales", "scotland" or "northern-ireland")`,
+    );
+  }
+  const regional =
+    region === "northern-ireland"
+      ? [
+          fixedHoliday(3, 17, { observed: "uk" }), // St Patrick's Day
+          fixedHoliday(7, 12, { observed: "uk" }), // Battle of the Boyne
+        ]
+      : [];
   return Holidays.of(
     fixedHoliday(1, 1, { observed: "uk" }), // New Year's Day
-    easterHoliday(-2), // Good Friday
+    goodFriday,
     easterHoliday(1), // Easter Monday
-    nthWeekdayHoliday(5, "MO", 1), // Early May bank holiday
-    nthWeekdayHoliday(5, "MO", -1), // Spring bank holiday
+    earlyMay,
+    spring,
     nthWeekdayHoliday(8, "MO", -1), // Summer bank holiday
-    ...ukChristmasPair(), // Christmas Day, Boxing Day
+    ...regional,
+    ...christmasAndBoxingDay,
   );
 }
 
@@ -378,7 +413,7 @@ export interface Participant {
  * `start`/`end` mirror `interval` for convenience.
  */
 export interface MeetingSlot {
-  /** The candidate window. */
+  /** The candidate window (with `step`: one meeting of exactly `duration`). */
   interval: Interval<ZDT>;
   /** Window start, in the `within` window's zone (mirrors `interval.start`). */
   start: ZDT;
@@ -390,6 +425,42 @@ export interface MeetingSlot {
   earliestLocalHour: number;
   /** Latest local start hour across participants — for "not too late for anyone" scoring. */
   latestLocalHour: number;
+  /** The whole free window this slot was cut from. Only present when `step` is set. */
+  window?: Interval<ZDT>;
+}
+
+/** Rates a slot; higher is better. The built-in scores are between 0 and 1. */
+export type MeetingScore = (slot: MeetingSlot) => number;
+
+/** One entry of the `scorers` option of {@link meetingSlots}. */
+export interface MeetingScorer {
+  /** The score function, for example {@link preferMornings} or your own. */
+  score: MeetingScore;
+  /** Multiplies the score before the scorers are summed. Default 1. */
+  weight?: number;
+}
+
+/** Options for {@link meetingSlots}. */
+export interface MeetingSlotsOptions {
+  /** Everyone who has to be working and free. */
+  participants: Participant[];
+  /** The span to search. Its start's zone is the zone of the returned slots. */
+  within: Interval<ZDT>;
+  /** The length of the meeting. */
+  duration: DurationLike;
+  /** Return at most this many slots (the best ones when `scorers` is set). */
+  limit?: number;
+  /**
+   * Cut each free window into meetings of exactly `duration`, one starting every
+   * `step` from the window's start. Without it a slot is a whole free window.
+   */
+  step?: DurationLike;
+  /**
+   * Order the slots by the weighted sum of these scores, highest first; equal
+   * sums stay in chronological order. Usually combined with `step`, since
+   * without it the scorers can only compare whole windows by their start.
+   */
+  scorers?: MeetingScorer[];
 }
 
 /**
@@ -397,15 +468,17 @@ export interface MeetingSlot {
  * is both working and free, and which are at least `duration` long — earliest
  * first. Each participant's hours are evaluated in their own zone; comparison is
  * by instant. Slots come enriched with per-participant local times so callers
- * can rank by preference/fairness (that policy is deliberately left to them).
+ * can rank by preference/fairness.
+ *
+ * Ranking is opt-in: `step` turns each window into `duration`-long candidates and
+ * `scorers` orders them. Every candidate in `within` is then scored before
+ * `limit` applies, so the cost grows with the length of `within` over `step`.
  */
-export function meetingSlots(opts: {
-  participants: Participant[];
-  within: Interval<ZDT>;
-  duration: DurationLike;
-  limit?: number;
-}): MeetingSlot[] {
-  const { participants, within, duration, limit = Infinity } = opts;
+export function meetingSlots(opts: MeetingSlotsOptions): MeetingSlot[] {
+  const { participants, within, duration, limit = Infinity, step } = opts;
+  if (step !== undefined && cmp(add(within.start, step), within.start) <= 0) {
+    throw new RangeError("temporals: meetingSlots step must be a positive duration");
+  }
   if (participants.length === 0) return [];
   const defaultTz = within.start.timeZoneId;
 
@@ -419,25 +492,102 @@ export function meetingSlots(opts: {
   }
   if (!common) return [];
 
-  const neededMs = within.start.add(duration).epochMilliseconds - within.start.epochMilliseconds;
-  const out: MeetingSlot[] = [];
-  for (const iv of common) {
-    if (iv.end.epochMilliseconds - iv.start.epochMilliseconds < neededMs) continue;
-    // Normalise endpoints to the window's zone so `start`/`end` are predictable
-    // (the intersection can otherwise inherit any participant's zone).
-    const start = iv.start.withTimeZone(defaultTz);
-    const end = iv.end.withTimeZone(defaultTz);
+  const toSlot = (start: ZDT, end: ZDT): MeetingSlot => {
     const localStarts = participants.map((p) => start.withTimeZone(p.timeZone ?? defaultTz).toPlainTime());
     const hours = localStarts.map((t) => t.hour);
-    out.push({
+    return {
       interval: new Interval<ZDT>(start, end),
       start,
       end,
       localStarts,
       earliestLocalHour: Math.min(...hours),
       latestLocalHour: Math.max(...hours),
-    });
+    };
+  };
+
+  const neededMs = within.start.add(duration).epochMilliseconds - within.start.epochMilliseconds;
+  function* candidates(windows: IntervalSet<ZDT>): Generator<MeetingSlot> {
+    for (const iv of windows) {
+      if (iv.end.epochMilliseconds - iv.start.epochMilliseconds < neededMs) continue;
+      // Normalise endpoints to the window's zone so `start`/`end` are predictable
+      // (the intersection can otherwise inherit any participant's zone).
+      const start = iv.start.withTimeZone(defaultTz);
+      const end = iv.end.withTimeZone(defaultTz);
+      if (step === undefined) {
+        yield toSlot(start, end);
+        continue;
+      }
+      const window = new Interval<ZDT>(start, end);
+      for (let n = 0; ; n++) {
+        const from = n === 0 ? start : add(start, scaleDuration(step, n));
+        const to = from.add(duration);
+        if (cmp(to, end) > 0) break;
+        yield { ...toSlot(from, to), window };
+      }
+    }
+  }
+
+  if (opts.scorers?.length) return rankSlots([...candidates(common)], opts.scorers).slice(0, Math.max(0, limit));
+
+  const out: MeetingSlot[] = [];
+  for (const slot of candidates(common)) {
+    out.push(slot);
     if (out.length >= limit) break;
   }
   return out;
+}
+
+/** Order slots by descending weighted score; the sort is stable, so ties stay chronological. */
+function rankSlots(slots: MeetingSlot[], scorers: MeetingScorer[]): MeetingSlot[] {
+  const scored = slots.map((slot) => {
+    let total = 0;
+    for (const { score, weight = 1 } of scorers) total += weight * score(slot);
+    if (Number.isNaN(total)) throw new RangeError("temporals: a meetingSlots scorer returned NaN");
+    return { slot, total };
+  });
+  scored.sort((a, b) => (a.total === b.total ? 0 : a.total > b.total ? -1 : 1));
+  return scored.map((s) => s.slot);
+}
+
+/** Time of day in hours, with a fraction (09:30 is 9.5). */
+function hourOfDay(t: Temporal.PlainTime): number {
+  return t.hour + t.minute / 60 + t.second / 3600;
+}
+
+/**
+ * Score for {@link meetingSlots}: earlier in the day is better, averaged over the
+ * participants' local start times. A 05:00 start scores 1, falling evenly to 0 at
+ * midnight; a start between midnight and 05:00 is night, not morning, and scores 0.
+ */
+export function preferMornings(slot: MeetingSlot): number {
+  const scores = slot.localStarts.map((t) => {
+    const h = hourOfDay(t);
+    return h < 5 ? 0 : 1 - (h - 5) / 19;
+  });
+  return scores.reduce((a, b) => a + b, 0) / scores.length;
+}
+
+/**
+ * Score for {@link meetingSlots}: judges a slot by its worst-off participant, the
+ * one whose local start is furthest from midday. 1 when everyone starts at noon,
+ * 0 when someone starts at midnight, so an early start for one side and a late one
+ * for the other are balanced instead of one side taking all of it.
+ */
+export function timezoneFairness(slot: MeetingSlot): number {
+  return 1 - Math.max(...slot.localStarts.map((t) => Math.abs(hourOfDay(t) - 12))) / 12;
+}
+
+/**
+ * Score for {@link meetingSlots}: keeps the free time that is left in one piece.
+ * 1 when the slot touches an end of its free window (or fills it), 0 when it sits
+ * in the middle and leaves two equal halves. Needs `step`: a slot without a
+ * `window` is a whole free window, so it always scores 1. The window is the time
+ * *everyone* is free, not each participant's own calendar.
+ */
+export function minimizeFragmentation(slot: MeetingSlot): number {
+  if (!slot.window) return 1;
+  const before = slot.start.epochMilliseconds - slot.window.start.epochMilliseconds;
+  const after = slot.window.end.epochMilliseconds - slot.end.epochMilliseconds;
+  const left = before + after;
+  return left === 0 ? 1 : 1 - (2 * Math.min(before, after)) / left;
 }

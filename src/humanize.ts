@@ -38,7 +38,8 @@ export interface HumanizeOptions {
   /**
    * Locale for localized output. When set and the runtime provides
    * `Intl.DurationFormat` (Node 24+/modern browsers), formatting is localized;
-   * otherwise it falls back to the built-in English rendering.
+   * otherwise it falls back to the built-in English rendering, without an
+   * error or warning.
    */
   locale?: string | string[];
 }

@@ -41,6 +41,14 @@ export {
 
 // Unified schedule interface (cron lives in the `@johnhenry/temporals/cron` subpath)
 export { Schedule } from "./schedule.js";
+export type {
+  ScheduleJSON,
+  RuleScheduleJSON,
+  RangeScheduleJSON,
+  CronScheduleJSON,
+  TemporalJSON,
+  PointKind,
+} from "./schedule-json.js";
 
 // Backoff / retry delay sequences
 export { backoff, type BackoffOptions } from "./backoff.js";

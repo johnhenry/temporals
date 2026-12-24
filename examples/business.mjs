@@ -4,7 +4,7 @@ import "temporal-polyfill/global";
 import { Interval, IntervalSet } from "@johnhenry/temporals";
 import {
   BusinessCalendar, usFederalHolidays, easterHoliday,
-  WorkingHours, businessDuration, meetingSlots,
+  WorkingHours, businessDuration, meetingSlots, timezoneFairness, preferMornings,
 } from "@johnhenry/temporals/business";
 import { humanizeDuration } from "@johnhenry/temporals/humanize";
 
@@ -41,3 +41,11 @@ for (const s of ranked) {
     "| latestLocalHour:", s.latestLocalHour,
   );
 }
+
+// Opt-in ranking: 30-minute candidates every 15 minutes, best three first.
+const best = meetingSlots({
+  participants: [alice, bob], within, duration: { minutes: 30 }, step: { minutes: 15 },
+  scorers: [{ score: timezoneFairness, weight: 2 }, { score: preferMornings }],
+  limit: 3,
+});
+console.log("Best 30m starts:", best.map((s) => s.localStarts.map((t) => t.toString().slice(0, 5)).join("/")).join(", "));
