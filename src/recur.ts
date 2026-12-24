@@ -32,7 +32,11 @@ import { Seq } from "./seq.js";
  * BYHOUR/BYMINUTE/BYSECOND, BYSETPOS, WKST.
  */
 export interface RecurRule<T extends TemporalPoint = TemporalPoint> {
-  /** First instance / anchor (DTSTART). Must be date-bearing. */
+  /**
+   * First instance / anchor (DTSTART). Must be date-bearing. A `yearly` rule
+   * without `byMonth` repeats the start's named month (`monthCode`); `yearly`
+   * and `monthly` rules can't start in a leap month (`M06L`).
+   */
   start: T;
   /** How often the base period repeats. */
   freq: Frequency;
@@ -42,7 +46,7 @@ export interface RecurRule<T extends TemporalPoint = TemporalPoint> {
   count?: number;
   /** Stop at this point, inclusive. */
   until?: T;
-  /** Limit to these months (1–12). */
+  /** Limit to these months, by number in the year (1–12; up to 13 in calendars with a 13th month). */
   byMonth?: number[];
   /**
    * ISO week numbers (1–53, or negative from year end). YEARLY only, and only
@@ -331,7 +335,14 @@ function periodCandidates(
 
       // Calendar-aware month span (Hebrew leap years have 13 months, etc.).
       const monthsInYear = anchor.monthsInYear;
-      const months = byMonth ?? (hasMD || hasWD ? intRange(1, monthsInYear) : [ref.month]);
+      // Without BYMONTH the start's month repeats by name (`monthCode`): its number
+      // shifts by one in years where a leap month comes before it. validate()
+      // rejects leap-month starts, so every year has this month.
+      const months =
+        byMonth ??
+        (hasMD || hasWD
+          ? intRange(1, monthsInYear)
+          : [anchor.with({ monthCode: ref.monthCode, day: 1 }).month]);
       const out: PlainDate[] = [];
       for (const month of months) {
         if (month < 1 || month > monthsInYear) continue;
@@ -479,9 +490,9 @@ function validate(rule: RecurRule): void {
         `temporals: BYWEEKNO needs a start in the ISO 8601 calendar; the "${ref.calendarId}" calendar has no week numbers`,
       );
     }
-    // Year/month stepping follows the numeric month, which would move such a
-    // rule to a different month in years without this leap month.
-    if ((ref.calendarId === "chinese" || ref.calendarId === "dangi") && ref.monthCode.endsWith("L")) {
+    // Most years don't have this month (Chinese and Dangi leap months, Hebrew
+    // Adar I), so there is no date to repeat in them.
+    if (ref.monthCode.endsWith("L")) {
       throw new RangeError(
         `temporals: a ${rule.freq} recurrence that starts in a leap month (${ref.monthCode}, "${ref.calendarId}" calendar) is unsupported`,
       );

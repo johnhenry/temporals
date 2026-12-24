@@ -13,11 +13,16 @@
   the start is not in the ISO 8601 calendar. Such a rule never produced an occurrence: it failed
   on the first read with "no occurrences for 10000 consecutive periods". For ISO weeks, convert
   the start with `.withCalendar("iso8601")`. (#16)
-- Change: a `yearly` or `monthly` rule that starts in a Chinese or Dangi leap month (such as
-  `M06L`) throws a `RangeError` saying it is unsupported. A yearly one used to move to the next
-  month (`M07`) in other years without notice; a monthly one worked, and there is no option
-  that brings it back: start it in the ordinary month before and drop the first occurrence
-  with `.drop(1)`. (#16)
+- Change: a `yearly` or `monthly` rule that starts in a leap month (Chinese or Dangi, such as
+  `M06L`, or Hebrew Adar I, `M05L`) throws a `RangeError` saying it is unsupported. A yearly one
+  used to move to the next month (`M07`, or Adar) in other years without notice; a monthly one
+  worked, and there is no option that brings it back: start it in the ordinary month before and
+  drop the first occurrence with `.drop(1)`. (#16)
+- Change: a `yearly` rule without `byMonth` repeats the named month of its start (`monthCode`),
+  not the month's number. In the Hebrew, Chinese and Dangi calendars the number shifts after a
+  leap month, so a rule that started on 1 Nisan of a leap year used to move to Iyar in the next
+  year. Other calendars, ISO included, give the same dates as before. For the old dates, pass the
+  number: `byMonth: [start.month]`. (#16)
 - New: `parseRecurrenceSet(text)` and `formatRecurrenceSet(rule)` read and write `DTSTART`,
   `RRULE`, `EXDATE` and `RDATE` lines (UTC, floating, `TZID=` and `VALUE=DATE`) as a
   `RecurRule` with `include` / `exclude`. A line that can't be used throws a `RangeError`
