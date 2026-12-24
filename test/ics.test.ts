@@ -215,3 +215,36 @@ test("toICS: every VEVENT carries a UID and a DTSTAMP", () => {
   assert.equal(stamps.length, 3);
   for (const s of stamps) assert.match(s, /^DTSTAMP:\d{8}T\d{6}Z$/);
 });
+
+test("toICS: UNTIL on an all-day or floating rule is in the RFC 5545 basic form (#17)", () => {
+  const start = D("2026-01-01");
+  const allDay = toICS([{ start, rrule: { start, freq: "daily", until: D("2026-01-06") } }]);
+  assert.match(allDay, /RRULE:FREQ=DAILY;UNTIL=20260106\r\n/);
+  assert.equal(icsToSeq(fromICS(allDay)[0]!).toArray().length, 6);
+  const at = Temporal.PlainDateTime.from("2026-01-01T09:00");
+  const floating = toICS([{ start: at, rrule: { start: at, freq: "daily", until: at.add({ days: 2 }) } }]);
+  assert.match(floating, /RRULE:FREQ=DAILY;UNTIL=20260103T090000\r\n/);
+  assert.equal(icsToSeq(fromICS(floating)[0]!).toArray().length, 3);
+});
+
+test("toICS: a list that mixes kinds or zones gets one line per VALUE / TZID", () => {
+  const la = Temporal.ZonedDateTime.from("2026-01-03T09:00[America/Los_Angeles]");
+  const exdate = [Z("2026-01-02T09:00"), la, D("2026-01-04"), Z("2026-01-05T09:00")];
+  const ics = toICS([{ start: Z("2026-01-01T09:00"), rrule: "FREQ=DAILY;COUNT=9", exdate }]);
+  assert.deepEqual(ics.split("\r\n").filter((l) => l.startsWith("EXDATE")), [
+    "EXDATE;TZID=America/New_York:20260102T090000,20260105T090000",
+    "EXDATE;TZID=America/Los_Angeles:20260103T090000",
+    "EXDATE;VALUE=DATE:20260104",
+  ]);
+  assert.deepEqual(
+    fromICS(ics)[0]!.exdate!.map(String).sort(),
+    exdate.map(String).sort(),
+  );
+});
+
+test("fromICS / toICS: a quoted TZID, and an offset zone that needs the quotes", () => {
+  const ics = ["BEGIN:VEVENT", 'DTSTART;TZID="America/New_York":20260101T090000', "END:VEVENT"].join("\r\n");
+  assert.equal(fromICS(ics)[0]!.start.toString(), "2026-01-01T09:00:00-05:00[America/New_York]");
+  const start = Temporal.ZonedDateTime.from("2026-01-01T09:00+05:30[+05:30]");
+  assert.equal(fromICS(toICS([{ start }]))[0]!.start.toString(), start.toString());
+});

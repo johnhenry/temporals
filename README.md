@@ -145,14 +145,42 @@ Also supported:
   Islamic, Persian, … — see Scope & limitations).
 - Impossible rules **throw** rather than silently stopping, and so do parts a
   frequency cannot apply: `byMonthDay` with `weekly`, `byYearDay` with `weekly`
-  or `monthly`, `byWeekNo` with anything but `yearly`. `ruleFromString` rejects
-  a `COUNT`, `INTERVAL` or `BY*` value that is not an integer.
+  or `monthly`, `byWeekNo` with anything but `yearly` or with a non-ISO calendar.
+  `ruleFromString` rejects a `COUNT`, `INTERVAL` or `BY*` value that is not an integer.
 - **`splitSeries(rule, at)`** → `{ before, after }` for "this and following"
   edits — divides `count`, partitions EXDATE/RDATE, so the two halves reproduce
   the original. Edit `after` to change this-and-following instances.
 
 `recur.fromString(...)`, `ruleFromString(...)`, and `formatRule(rule)` provide
 RRULE-string interop; the `@johnhenry/temporals/ics` subpath adds `.ics` import/export.
+`formatRule` writes `until` in the RFC 5545 basic form (`UNTIL=20260106`,
+`UNTIL=20260106T090000`, or UTC `UNTIL=20260103T110000Z` for a zoned start);
+`ruleFromString` also reads Temporal's extended form (`UNTIL=2026-01-06`).
+
+#### `parseRecurrenceSet(text)` / `formatRecurrenceSet(rule)`
+
+Read and write the RFC 5545 lines around a rule: `DTSTART`, `RRULE`, `EXDATE` and
+`RDATE`, in any order, with `TZID=` and `VALUE=DATE`.
+
+```ts
+const rule = parseRecurrenceSet(`DTSTART;TZID=America/New_York:20260105T090000
+RRULE:FREQ=WEEKLY;COUNT=4
+EXDATE;TZID=America/New_York:20260112T090000`);
+
+rule.exclude;               // EXDATE; RDATE becomes rule.include
+recur(rule).toArray();      // ZonedDateTime occurrences
+formatRecurrenceSet(rule);  // the same lines, CRLF, folded at 75 octets
+```
+
+- A UTC `DTSTART` (`…Z`) gives a `ZonedDateTime` in `UTC`, since `recur` needs a
+  calendar date. Zoned and UTC `EXDATE` / `RDATE` values move to the start's zone.
+- Any other property, a second `DTSTART` or `RRULE`, an unreadable value, or a value
+  (or `UNTIL`) whose type differs from `DTSTART` throws a `RangeError` naming the line.
+- `formatRecurrenceSet` throws for what the text can't carry exactly: a non-ISO
+  calendar, fractions of a second, the second of two repeated wall-clock times.
+  `dstGap` / `dstOverlap` have no RFC 5545 form and are not written.
+- `count` counts the occurrences returned, after `EXDATE` and with `RDATE`, as
+  everywhere in this library; RFC 5545 applies `COUNT` to the `RRULE` alone.
 
 ### `Interval<T>`
 
@@ -414,7 +442,8 @@ and `RDATE`. An event without a `uid` gets a random one (pass `uid` if the
 output must be stable), `DTSTAMP` is the time of the call, `UID` and `SUMMARY`
 are escaped as TEXT, and long lines are folded at 75 octets. `fromICS` reads the
 same properties except `DTSTAMP`, unescapes `UID` and `SUMMARY`, and collects
-every `EXDATE` / `RDATE` line of an event.
+every `EXDATE` / `RDATE` line of an event. For recurrence lines on their own, without
+a `VEVENT`, use [`parseRecurrenceSet`](#parserecurrencesettext--formatrecurrencesetrule).
 
 ### Backoff & DST helpers
 
@@ -487,9 +516,15 @@ Being upfront about the edges:
   `temporal-polyfill/full` or native Temporal + ICU). *Not* generalized:
   `quarterOf`/`fiscalQuarterOf`/`fiscalYearOf` and the `fiscalYear`/`fiscalQuarter`
   units of `startOf`/`endOf` assume 12-month years (they throw
-  `RangeError` otherwise); `isoWeekOf` is ISO-calendar only; `byWeekNo`/`byYearDay` are
-  ISO-oriented; the Chinese calendar's leap months (numeric `month` vs
-  `monthCode`) are only best-effort. `cron` is Gregorian civil time by design.
+  `RangeError` otherwise); `isoWeekOf` is ISO-calendar only. In `recur`, `byYearDay` follows the
+  calendar's own year length, and `byWeekNo` throws a `RangeError` unless the start is
+  in the ISO 8601 calendar (Temporal numbers no weeks elsewhere, `gregory` included). A
+  `yearly` or `monthly` rule that starts in a Chinese or Dangi leap month (`M06L`) is
+  unsupported and throws; that includes the `after` half of a `splitSeries` cut in one.
+  `yearly` rules repeat the month *number*, so in calendars with leap months
+  (Hebrew, Chinese, Dangi) a rule can land one month off in years where a leap month
+  comes, or doesn't come, before its month ([#16](https://github.com/johnhenry/temporals/issues/16)). `cron` is Gregorian
+  civil time by design.
 - **`isDST` is a definition, not a law.** Defined as "offset above the year's
   minimum offset." Correct for standard summer-DST zones; **negative-DST zones**
   (e.g. Europe/Dublin) are inherently ambiguous — treat as advisory, or use

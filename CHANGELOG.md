@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- Change: `formatRule`, and so `toICS` with a rule object, writes every `UNTIL` in the RFC
+  5545 basic form: `UNTIL=20260106` for a `PlainDate`, `UNTIL=20260106T090000` for a
+  `PlainDateTime` and `UNTIL=20260103T110000Z` for an `Instant`, in the ISO calendar and whole
+  seconds. It used to write Temporal's form (`UNTIL=2026-01-06`), which other calendar
+  software may reject; zoned rules already used the basic form. `ruleFromString` still reads
+  both, so stored strings keep working. If you compare or parse the text yourself and need the
+  old form, build it from the rule: `` `UNTIL=${rule.until}` ``. (#17)
+- Change: `recur()` with `byWeekNo` throws a `RangeError` up front that names the calendar when
+  the start is not in the ISO 8601 calendar. Such a rule never produced an occurrence: it failed
+  on the first read with "no occurrences for 10000 consecutive periods". For ISO weeks, convert
+  the start with `.withCalendar("iso8601")`. (#16)
+- Change: a `yearly` or `monthly` rule that starts in a Chinese or Dangi leap month (such as
+  `M06L`) throws a `RangeError` saying it is unsupported. A yearly one used to move to the next
+  month (`M07`) in other years without notice; a monthly one worked, and there is no option
+  that brings it back: start it in the ordinary month before and drop the first occurrence
+  with `.drop(1)`. (#16)
+- New: `parseRecurrenceSet(text)` and `formatRecurrenceSet(rule)` read and write `DTSTART`,
+  `RRULE`, `EXDATE` and `RDATE` lines (UTC, floating, `TZID=` and `VALUE=DATE`) as a
+  `RecurRule` with `include` / `exclude`. A line that can't be used throws a `RangeError`
+  naming it. `./ics` uses the same line and date code. (#17)
+- Fix (`./ics`): `toICS` took the parameters of an `EXDATE` / `RDATE` list from its first value,
+  so a list mixing time zones or kinds was written with wrong times. It now writes one line per
+  `TZID` / `VALUE`. (#17)
+- Fix (`./ics`): `fromICS` accepts a quoted `TZID="America/New_York"`, and `toICS` quotes an
+  offset time zone (`TZID="+05:30"`), which it could not read back before. (#17)
+- Tests: `byYearDay` on the Hebrew, Persian and Islamic calendars, whose year lengths it already
+  followed. (#16)
 - New: `ukBankHolidays("scotland")` and `ukBankHolidays("northern-ireland")`, with their
   regional days (2 January, St Andrew's Day; St Patrick's Day, 12 July) and substitute days,
   tested against gov.uk for 2024-2028. The sets stay rule-based; the README shows how to add
