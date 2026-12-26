@@ -74,7 +74,12 @@ export interface RecurRule<T extends TemporalPoint = TemporalPoint> {
   bySetPos?: number[];
   /** Week start for WEEKLY expansion; default `"MO"`. */
   weekStart?: Weekday;
-  /** Extra one-off occurrences to merge in (RFC 5545 RDATE). */
+  /**
+   * Extra one-off occurrences to merge in (RFC 5545 RDATE). With a
+   * `ZonedDateTime` start, one at the moment of another occurrence is not a
+   * second one, whatever its time zone. An `Instant` (a UTC value from
+   * `fromICS`) is returned in the time zone of the start.
+   */
   include?: T[];
   /**
    * Occurrences to remove (RFC 5545 EXDATE), matched by value. With a
@@ -626,10 +631,17 @@ function* ruleStreamGen<T extends TemporalPoint>(rule: RecurRule<T>): Generator<
   }
 }
 
-/** What two points have in common when one excludes the other: the moment if they have one, else kind and value. */
-function exclusionKey(p: TemporalPoint): string {
+/** Equal for two points that are the same occurrence: the moment if they have one, else kind and value. */
+function occurrenceKey(p: TemporalPoint): string {
   const k = kindOf(p);
   return k === "zoneddatetime" || k === "instant" ? String((p as Temporal.Instant).epochNanoseconds) : key(p);
+}
+
+/** An `Instant` in the zone and calendar of a zoned `start`; any other point as it is. */
+function inZoneOf<T extends TemporalPoint>(p: T, start: T): T {
+  if (kindOf(p) !== "instant" || kindOf(start) !== "zoneddatetime") return p;
+  const { timeZoneId, calendarId } = start as Temporal.ZonedDateTime;
+  return (p as Temporal.Instant).toZonedDateTimeISO(timeZoneId).withCalendar(calendarId) as T;
 }
 
 /**
@@ -639,8 +651,11 @@ function exclusionKey(p: TemporalPoint): string {
  */
 function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRule<T>): Generator<T> {
   const start = rule.start;
-  const exSet = new Set((rule.exclude ?? []).map(exclusionKey));
-  const extras = (rule.include ?? []).filter((d) => cmp(d, start) >= 0).sort((a, b) => cmp(a, b));
+  const exSet = new Set((rule.exclude ?? []).map(occurrenceKey));
+  const extras = (rule.include ?? [])
+    .map((d) => inZoneOf(d, start))
+    .filter((d) => cmp(d, start) >= 0)
+    .sort((a, b) => cmp(a, b));
   const { until, count } = rule;
   if (count !== undefined && count <= 0) return;
   let ei = 0;
@@ -666,8 +681,8 @@ function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRul
     if (fromRule) nr = base.next();
     else ei++;
 
-    const kk = key(v);
-    if (kk === lastKey || (exSet.size > 0 && exSet.has(exclusionKey(v)))) continue; // EXDATE or adjacent duplicate (RDATE == rule)
+    const kk = occurrenceKey(v);
+    if (kk === lastKey || exSet.has(kk)) continue; // EXDATE or adjacent duplicate (RDATE == rule)
     lastKey = kk;
     yield v;
     if (count !== undefined && ++emitted >= count) return;

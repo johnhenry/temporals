@@ -6,6 +6,10 @@
   moment in `icsToSeq`, and so does such a value in `exclude` of `recur` with a `ZonedDateTime`
   start. It used to be ignored without notice, so the occurrence stayed. Starts without a time
   zone are compared by value as before. (#51)
+- Fix: an `RDATE` in UTC no longer makes `icsToSeq` throw "Must specify time zone" for a
+  `DTSTART` with a time zone: the date is returned in the zone of the start. And an `RDATE` (or a
+  date in `include`) at the moment of another occurrence, but written in another time zone, is no
+  longer returned as a second one; with `count` it used to push out the last occurrence. (#52)
 - Fix: `count: 0`, and `COUNT=0` in a rule string, give no occurrences; they gave one. The
   `before` half of `splitSeries` at the first occurrence is therefore empty, as it should be. A
   negative `count` gives none either. (#50, #51)

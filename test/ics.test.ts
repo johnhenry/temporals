@@ -311,3 +311,17 @@ test("toICS: dates in another calendar are written in the ISO calendar (#50)", (
   const hebrew = start.withCalendar("hebrew");
   assert.throws(() => toICS([{ start: hebrew, rrule: { start: hebrew, freq: "daily", byMonth: [4] } }]), RangeError);
 });
+
+test("icsToSeq: an RDATE in UTC is an occurrence, and no moment comes twice (#52)", () => {
+  const zoned = (...lines: string[]) => icsToSeq(fromICS(file("BEGIN:VEVENT", ...daily, ...lines, "END:VEVENT"))[0]!).toArray().map(String);
+  const at = (day: string, time: string) => `2026-01-${day}T${time}:00-05:00[America/New_York]`;
+  assert.deepEqual(zoned("RDATE:20260106T200000Z"), [at("05", "09:00"), at("06", "09:00"), at("06", "15:00")]);
+  const plain = [at("05", "09:00"), at("06", "09:00"), at("07", "09:00")];
+  for (const rdate of ["RDATE:20260106T140000Z", "RDATE;TZID=Europe/Paris:20260106T150000", "RDATE;TZID=America/New_York:20260106T090000"]) {
+    assert.deepEqual(zoned(rdate), plain, rdate);
+  }
+  assert.deepEqual(zoned("RDATE:20260106T200000Z", "RDATE;TZID=Europe/Paris:20260106T210000", "EXDATE;TZID=Asia/Tokyo:20260107T050000"), plain);
+  assert.deepEqual(zoned("RDATE:20260101T140000Z"), plain, "before the start");
+  // in another zone and at a moment of its own, it keeps its zone
+  assert.equal(zoned("RDATE;TZID=Europe/Paris:20260106T210000")[2], "2026-01-06T21:00:00+01:00[Europe/Paris]");
+});

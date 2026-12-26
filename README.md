@@ -140,7 +140,8 @@ Also supported:
 - **`include`** (RFC 5545 RDATE) and **`exclude`** (EXDATE) — merge extra dates
   or drop occurrences (`count` counts what's actually returned, so `count: 0` gives none).
   With a `ZonedDateTime` start, `exclude` compares moments: the same moment in another
-  time zone, or as an `Instant`, drops the occurrence too.
+  time zone, or as an `Instant`, drops the occurrence too. An `include` date at the moment of
+  another occurrence is not returned twice.
 - **DST policy** for `ZonedDateTime` starts — `dstGap: "fire" | "skip"`,
   `dstOverlap: "first" | "second"` (same knobs as cron).
 - Month/year stepping is **calendar-aware** (correct across Hebrew leap years,
@@ -447,7 +448,8 @@ output must be stable), `DTSTAMP` is the time of the call, `UID` and `SUMMARY`
 are escaped as TEXT, and long lines are folded at 75 octets. `fromICS` reads the
 same properties except `DTSTAMP`, unescapes `UID` and `SUMMARY`, and collects
 every `EXDATE` / `RDATE` line of an event. An `EXDATE` in UTC or another time zone than
-`DTSTART` drops the occurrence at that moment. Dates in another calendar are written as
+`DTSTART` drops the occurrence at that moment. An `RDATE` in UTC is returned in the time zone
+of `DTSTART`, one in another time zone as it is. Dates in another calendar are written as
 ISO dates; `toICS` throws a `RangeError` for a rule by month or year whose start is in a
 calendar with other months (such as `hebrew`), because a file's rules repeat in
 Gregorian ones. For recurrence lines on their own, without
