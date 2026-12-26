@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-26
+
+New: Canadian and UK holidays, `RRULE` sets as text, schedules as JSON, fiscal years, meeting
+slot scoring. Many fixes to `recur`, `./ics` and `parseDuration`.
+
+**Before you upgrade from 0.3.0**, check these; each is explained in the list below. Pinned to
+`^0.3.0`, you stay on 0.3.0 until you change the range.
+
+- `parseDuration` throws unless the whole string is understood. ISO 8601 strings are not part of
+  its format: `"PT1H"` happened to work (and `"P1M"` gave one minute); read those with
+  `Temporal.Duration.from`.
+- `recur()` and `ruleFromString` throw for `byMonthDay` with `weekly`, `byYearDay` with `weekly`
+  or `monthly`, a `COUNT`, `INTERVAL` or `BY*` value that is not an integer, `byWeekNo` outside
+  the ISO calendar, and starts in a leap month that later years don't have.
+- Some rules give other dates: numbered weekdays in a `yearly` rule without `byMonth` (`-1FR` is
+  the last Friday of the year, not of every month), `include` dates after `until`, and `yearly`
+  rules in the Hebrew, Chinese and Dangi calendars.
+- `formatRule` writes `UNTIL=20260106`, not `UNTIL=2026-01-06`. `toICS` adds `UID` and `DTSTAMP`
+  to every event: pass `uid` if you compare or re-import its output.
+- `JSON.stringify` on a `Schedule.of(fn)` schedule throws; it used to give `{}`.
 
 - New: `canadaFederalHolidays()` in `@johnhenry/temporals/business`: the 10 general holidays of
   the Canada Labour Code, each moved to the next working day when it lands on a weekend.
@@ -120,7 +139,7 @@
 - New: `ukBankHolidays()` in `@johnhenry/temporals/business`: the eight England and Wales
   bank holidays with substitute days (Christmas Day and Boxing Day get separate substitute
   days when either falls on a weekend). Rule-based, so one-off proclaimed days are not
-  included; Scotland and Northern Ireland are not available yet (#18).
+  included; Scotland and Northern Ireland have their own sets, see above (#18).
 - Tests: property-based tests (`test/properties.test.ts`, new dev dependency `fast-check`) for
   `IntervalSet` union / intersection / difference / gaps against a point-wise model, the Allen
   relations (exactly one holds, and the reverse pair gives the converse), and the
