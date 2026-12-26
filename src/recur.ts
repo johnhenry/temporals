@@ -1030,4 +1030,5 @@ export interface RecurFn {
   /** Build a recurrence sequence from an RFC 5545 RRULE string + DTSTART. */
   fromString<T extends TemporalPoint>(rrule: string, dtstart: T): Seq<T>;
 }
-(recur as RecurFn).fromString = recurFromString;
+// No cast here: a plain assignment is what puts `fromString` into the declared type of `recur`.
+recur.fromString = recurFromString;

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: `recur.fromString` is in the type of `recur`. It worked, but TypeScript rejected it. (#57)
+
 ## 0.4.2 — 2026-12-26
 
 - Fix: `splitSeries` at an extra date (`include`, `RDATE`) keeps the pattern of the rule. The
