@@ -143,3 +143,21 @@ test("splitSeries: random rules with extra dates (#54)", async () => {
     { numRuns: 1500 },
   );
 });
+
+test("splitSeries: at an extra date after `until`, the second half starts there (#54)", () => {
+  const rule = { start: D("2026-01-01"), freq: "daily" as const, interval: 2, until: D("2026-01-05"), include: [D("2026-02-01")] };
+  const { before, after } = splitSeries(rule, D("2026-02-01"));
+  assert.deepEqual(strs(recur(before)), ["2026-01-01", "2026-01-03", "2026-01-05"]);
+  assert.deepEqual(strs(recur(after)), ["2026-02-01"]);
+  assert.equal(after.exclude, undefined);
+  // with a later end, no date from before the cut comes back
+  assert.deepEqual(strs(recur({ ...after, until: D("2026-02-06") })), ["2026-02-01", "2026-02-03", "2026-02-05"]);
+  // a filter and an interval that never meet from there: it keeps the earlier start
+  checkSplits({ start: D("2026-01-15"), freq: "monthly", interval: 12, byMonth: [1], until: D("2026-03-01"), include: [D("2026-04-10")] });
+  // another time zone, and a start without a date
+  const start = Z("2026-01-05T09:00[America/New_York]");
+  checkSplits({ start, freq: "daily", until: start.add({ days: 2 }), include: [Z("2026-01-20T21:00[Europe/Paris]")] });
+  const T = (s: string) => Temporal.PlainTime.from(s);
+  const hours: RecurRule = { start: T("09:00"), freq: "hourly", until: T("11:00"), include: [T("15:30")] };
+  assert.deepEqual(strs(recur(splitSeries(hours, T("15:30")).after)), ["15:30:00"]);
+});

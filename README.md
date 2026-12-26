@@ -154,8 +154,10 @@ Also supported:
   edits — divides `count`, partitions EXDATE/RDATE, so the two halves reproduce
   the original. Edit `after` to change this-and-following instances. `after` starts at
   `at`, or at an earlier date of the rule when `at` is an extra date (`include`) beside the
-  pattern or was moved by a DST gap; the dates before `at` are then in `after.exclude`. After an edit
-  that moves the dates, leave out what comes before `at`.
+  pattern, was moved by a DST gap, or is in a leap month in which the rule cannot start; the
+  dates before `at` are then in `after.exclude`. Editing such an `after` (another `byHour`, a
+  smaller `interval`, a later `until`, a moved `start`) can bring back a date before `at`,
+  which also uses up one of `count`: if `after.start` is before `at`, look at the first dates.
 
 `recur.fromString(...)`, `ruleFromString(...)`, and `formatRule(rule)` provide
 RRULE-string interop; the `@johnhenry/temporals/ics` subpath adds `.ics` import/export.
@@ -537,7 +539,7 @@ Being upfront about the edges:
   in the ISO 8601 calendar (Temporal numbers no weeks elsewhere, `gregory` included). A
   `yearly` rule that starts in a leap month (Chinese or Dangi, such as `M06L`, or Hebrew
   Adar I, `M05L`) is unsupported and throws, and so does a `monthly` one in the Chinese and
-  Dangi calendars; that includes the `after` half of a `splitSeries` cut in one. A
+  Dangi calendars. A
   `monthly` rule can start in Adar I. A `yearly` rule without `byMonth` repeats the named
   month of its start (its `monthCode`), and skips years where that month has too few days.
   `byMonth` takes month *numbers*, which shift by one after a leap month: in the Hebrew

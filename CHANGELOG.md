@@ -6,9 +6,13 @@
   `after` half used to start its pattern at that date: every 2 days, cut at a date in between,
   went on with the other days. The same for a cut at an occurrence that a DST gap had moved, and
   for some rules by week number around New Year. In these cases `after.start` is an earlier date
-  of the rule, and `after.exclude` has the dates from there to the cut. After an edit that moves
-  the dates (such as `byHour`), leave out what comes before the cut. All other cuts give the same
-  halves as before. (#54)
+  of the rule, and `after.exclude` has the dates from there to the cut. Some cuts at an extra
+  date that were right before start earlier now too. Editing an `after` that starts before the
+  cut (another `byHour`, a smaller `interval`, a later `until`, a moved `start`) can bring back a
+  date before the cut, which also uses up one of `count`. (#54)
+- Fix: `splitSeries` at an occurrence in a leap month in which the rule cannot start (Chinese and
+  Dangi calendars, Hebrew Adar I in a `yearly` rule) gives an `after` half that works; `recur`
+  used to throw for it. (#54)
 - Fix: `splitSeries` at an extra date after `until`: the `before` half no longer goes on after
   `until`. (#54)
 - Fix: `toICS` writes an `EXDATE` or `RDATE` in the second of two repeated hours in UTC. It was
