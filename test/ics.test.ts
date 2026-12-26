@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import "temporal-polyfill/global";
 import { Temporal } from "temporal-polyfill";
+import { Temporal as Full } from "temporal-polyfill/full"; // the default build has no data for most calendars
 import { toICS, fromICS, icsToSeq } from "../src/ics.js";
 import { ruleFromString, formatRule } from "../src/recur.js";
 
@@ -247,4 +248,66 @@ test("fromICS / toICS: a quoted TZID, and an offset zone that needs the quotes",
   assert.equal(fromICS(ics)[0]!.start.toString(), "2026-01-01T09:00:00-05:00[America/New_York]");
   const start = Temporal.ZonedDateTime.from("2026-01-01T09:00+05:30[+05:30]");
   assert.equal(fromICS(toICS([{ start }]))[0]!.start.toString(), start.toString());
+});
+
+const file = (...lines: string[]) => ["BEGIN:VCALENDAR", ...lines, "END:VCALENDAR"].join("\r\n");
+const daily = ["DTSTART;TZID=America/New_York:20260105T090000", "RRULE:FREQ=DAILY;COUNT=3"];
+const days = (seq: { toArray(): { toString(): string }[] }) => seq.toArray().map((d) => d.toString().slice(0, 10));
+
+test("icsToSeq: an EXDATE in UTC or another time zone drops the occurrence at that moment (#51)", () => {
+  for (const exdate of [
+    "EXDATE:20260106T140000Z",
+    "EXDATE;TZID=Europe/Paris:20260106T150000",
+    "EXDATE;TZID=America/New_York:20260106T090000",
+    "EXDATE:20260104T140000Z,20260106T140000Z", // the first is no occurrence
+  ]) {
+    const [event] = fromICS(file("BEGIN:VEVENT", ...daily, exdate, "END:VEVENT"));
+    assert.deepEqual(days(icsToSeq(event!)), ["2026-01-05", "2026-01-07", "2026-01-08"], exdate);
+  }
+  // The same wall time elsewhere, or a moment that is no occurrence, drops nothing.
+  for (const exdate of ["EXDATE;TZID=Europe/Paris:20260106T090000", "EXDATE:20260106T140001Z"]) {
+    const [event] = fromICS(file("BEGIN:VEVENT", ...daily, exdate, "END:VEVENT"));
+    assert.deepEqual(days(icsToSeq(event!)), ["2026-01-05", "2026-01-06", "2026-01-07"], exdate);
+  }
+});
+
+test("fromICS: a component that is never closed ends with its event (#51)", () => {
+  const event = (day: string, ...inner: string[]) => ["BEGIN:VEVENT", `UID:${day}`, `DTSTART;VALUE=DATE:202601${day}`, ...inner, "END:VEVENT"];
+  const uids = (...lines: string[]) => fromICS(file(...lines)).map((e) => `${e.uid} ${e.start}`);
+  const all = ["01 2026-01-01", "02 2026-01-02", "03 2026-01-03"];
+  assert.deepEqual(uids(...event("01", "BEGIN:VALARM", "ACTION:AUDIO"), ...event("02"), ...event("03")), all);
+  assert.deepEqual(uids(...event("01"), ...event("02", "BEGIN:VALARM", "BEGIN:VALARM", "END:VALARM"), ...event("03")), all);
+  assert.deepEqual(uids(...event("01", "END:VALARM"), ...event("02"), ...event("03")), all);
+  // An event without an end is left out, with or without an open alarm in it, and takes no other along.
+  for (const inner of [[], ["BEGIN:VALARM"]]) {
+    assert.deepEqual(uids(...event("01"), ...event("02", ...inner).slice(0, -1), ...event("03")), [all[0], all[2]]);
+  }
+  assert.deepEqual(uids(...event("01"), ...event("02").slice(0, -1)), [all[0]]);
+});
+
+test("toICS: dates in another calendar are written in the ISO calendar (#50)", () => {
+  const start = Full.PlainDate.from("2026-01-01");
+  const at = Full.PlainDateTime.from("2026-01-01T09:30");
+  for (const calendar of ["hebrew", "buddhist", "islamic-civil", "gregory"]) {
+    const event = { uid: "x", start: start.withCalendar(calendar), end: start.add({ days: 1 }).withCalendar(calendar) };
+    const text = toICS([event]);
+    assert.match(text, /DTSTART;VALUE=DATE:20260101\r\n/);
+    assert.match(text, /DTEND;VALUE=DATE:20260102\r\n/);
+    assert.match(toICS([{ start: at.withCalendar(calendar) }]), /DTSTART:20260101T093000\r\n/);
+    assert.match(toICS([{ start: Full.ZonedDateTime.from("2026-01-01T09:30[America/New_York]").withCalendar(calendar) }]), /DTSTART;TZID=America\/New_York:20260101T093000\r\n/);
+    assert.match(
+      toICS([{ ...event, rrule: "FREQ=WEEKLY;COUNT=3", exdate: [start.add({ days: 7 }).withCalendar(calendar)] }]),
+      /RRULE:FREQ=WEEKLY;COUNT=3\r\nEXDATE;VALUE=DATE:20260108\r\n/,
+    );
+  }
+  // A rule by month says the same in a file only when the calendar has the same months.
+  const monthly = (calendar: string) => ({ start: start.withCalendar(calendar), rrule: "FREQ=MONTHLY;COUNT=3" });
+  for (const calendar of ["gregory", "buddhist"]) {
+    const event = monthly(calendar);
+    const [back] = fromICS(toICS([event]));
+    assert.deepEqual(days(icsToSeq(back!)), days(icsToSeq(event)), calendar);
+  }
+  assert.throws(() => toICS([monthly("hebrew")]), { name: "RangeError", message: /"hebrew" calendar.*Gregorian months/ });
+  const hebrew = start.withCalendar("hebrew");
+  assert.throws(() => toICS([{ start: hebrew, rrule: { start: hebrew, freq: "daily", byMonth: [4] } }]), RangeError);
 });

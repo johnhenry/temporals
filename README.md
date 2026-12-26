@@ -138,7 +138,9 @@ not combined with sub-daily frequencies.
 
 Also supported:
 - **`include`** (RFC 5545 RDATE) and **`exclude`** (EXDATE) — merge extra dates
-  or drop occurrences (`count` counts what's actually returned).
+  or drop occurrences (`count` counts what's actually returned, so `count: 0` gives none).
+  With a `ZonedDateTime` start, `exclude` compares moments: the same moment in another
+  time zone, or as an `Instant`, drops the occurrence too.
 - **DST policy** for `ZonedDateTime` starts — `dstGap: "fire" | "skip"`,
   `dstOverlap: "first" | "second"` (same knobs as cron).
 - Month/year stepping is **calendar-aware** (correct across Hebrew leap years,
@@ -444,7 +446,11 @@ and `RDATE`. An event without a `uid` gets a random one (pass `uid` if the
 output must be stable), `DTSTAMP` is the time of the call, `UID` and `SUMMARY`
 are escaped as TEXT, and long lines are folded at 75 octets. `fromICS` reads the
 same properties except `DTSTAMP`, unescapes `UID` and `SUMMARY`, and collects
-every `EXDATE` / `RDATE` line of an event. For recurrence lines on their own, without
+every `EXDATE` / `RDATE` line of an event. An `EXDATE` in UTC or another time zone than
+`DTSTART` drops the occurrence at that moment. Dates in another calendar are written as
+ISO dates; `toICS` throws a `RangeError` for a rule by month or year whose start is in a
+calendar with other months (such as `hebrew`), because a file's rules repeat in
+Gregorian ones. For recurrence lines on their own, without
 a `VEVENT`, use [`parseRecurrenceSet`](#parserecurrencesettext--formatrecurrencesetrule).
 
 ### Backoff & DST helpers
@@ -556,7 +562,8 @@ Being upfront about the edges:
   `UID`, `SUMMARY`, `DTSTART`, `DTEND`, `RRULE`, `EXDATE` and `RDATE`. Components
   nested in an event (`VALARM`) are skipped, `VTIMEZONE` definitions are not
   read (a `TZID` must be an IANA zone name), and `toICS` writes no alarms,
-  descriptions or attendees.
+  descriptions or attendees. In a broken file, an alarm that is never closed ends with its
+  event, and event properties after it there are lost; an event that is never closed is left out.
 - **A `Schedule.of(fn)` schedule isn't serializable** (it's an opaque function), so
   `toJSON()` throws. Rule, range and cron schedules are. When a zone's rules change
   after a `ZonedDateTime` was stored, `fromJSON` keeps its wall-clock time.

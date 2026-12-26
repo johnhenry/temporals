@@ -43,7 +43,7 @@ export interface RecurRule<T extends TemporalPoint = TemporalPoint> {
   freq: Frequency;
   /** Period multiplier; default 1. */
   interval?: number;
-  /** Stop after this many instances. */
+  /** Stop after this many instances; 0 gives none. */
   count?: number;
   /** Stop at this point, inclusive. */
   until?: T;
@@ -76,7 +76,11 @@ export interface RecurRule<T extends TemporalPoint = TemporalPoint> {
   weekStart?: Weekday;
   /** Extra one-off occurrences to merge in (RFC 5545 RDATE). */
   include?: T[];
-  /** Occurrences to remove (RFC 5545 EXDATE), matched by value. */
+  /**
+   * Occurrences to remove (RFC 5545 EXDATE), matched by value. With a
+   * `ZonedDateTime` start they are matched by moment, so the same moment in
+   * another time zone counts too, and so does an `Instant` (a UTC value from `fromICS`).
+   */
   exclude?: T[];
   /** For `ZonedDateTime` starts: a wall time in a spring-forward gap — `"fire"` (shift forward, default) or `"skip"`. */
   dstGap?: "fire" | "skip";
@@ -622,6 +626,12 @@ function* ruleStreamGen<T extends TemporalPoint>(rule: RecurRule<T>): Generator<
   }
 }
 
+/** What two points have in common when one excludes the other: the moment if they have one, else kind and value. */
+function exclusionKey(p: TemporalPoint): string {
+  const k = kindOf(p);
+  return k === "zoneddatetime" || k === "instant" ? String((p as Temporal.Instant).epochNanoseconds) : key(p);
+}
+
 /**
  * Merge the rule stream with RDATE extras, drop EXDATE matches and duplicates,
  * and apply `until` / `count`. `until` ends the rule only: as in RFC 5545, an
@@ -629,9 +639,10 @@ function* ruleStreamGen<T extends TemporalPoint>(rule: RecurRule<T>): Generator<
  */
 function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRule<T>): Generator<T> {
   const start = rule.start;
-  const exSet = new Set((rule.exclude ?? []).map((d) => key(d)));
+  const exSet = new Set((rule.exclude ?? []).map(exclusionKey));
   const extras = (rule.include ?? []).filter((d) => cmp(d, start) >= 0).sort((a, b) => cmp(a, b));
   const { until, count } = rule;
+  if (count !== undefined && count <= 0) return;
   let ei = 0;
   let emitted = 0;
   let lastKey: string | undefined;
@@ -656,7 +667,7 @@ function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRul
     else ei++;
 
     const kk = key(v);
-    if (exSet.has(kk) || kk === lastKey) continue; // EXDATE or adjacent duplicate (RDATE == rule)
+    if (kk === lastKey || (exSet.size > 0 && exSet.has(exclusionKey(v)))) continue; // EXDATE or adjacent duplicate (RDATE == rule)
     lastKey = kk;
     yield v;
     if (count !== undefined && ++emitted >= count) return;

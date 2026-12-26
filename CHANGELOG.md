@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.1 — 2026-12-26
+
+- Fix: an `EXDATE` in UTC, or in another time zone than `DTSTART`, drops the occurrence at that
+  moment in `icsToSeq`, and so does such a value in `exclude` of `recur` with a `ZonedDateTime`
+  start. It used to be ignored without notice, so the occurrence stayed. Starts without a time
+  zone are compared by value as before. (#51)
+- Fix: `count: 0`, and `COUNT=0` in a rule string, give no occurrences; they gave one. The
+  `before` half of `splitSeries` at the first occurrence is therefore empty, as it should be. A
+  negative `count` gives none either. (#50, #51)
+- Fix: `fromICS` keeps the events of a file in which a component such as `VALARM` is never
+  closed. 0.4.0 dropped that event and every one after it. The open component ends with its
+  event, and event properties that follow it there are taken for a part of it. An event that
+  is itself never closed is left out, and no longer takes the ones after it along. (#51)
+- Fix: `toICS` writes dates of other calendars as ISO dates: 1 January 2026 in the Hebrew
+  calendar was written as `57860412`, and is now `20260101`. An event with a rule by month or
+  year (`FREQ=MONTHLY`, `FREQ=YEARLY`, `BYMONTH`, `BYMONTHDAY`, `BYYEARDAY`) whose start is in a
+  calendar with other months than the ISO one now throws a `RangeError`, because a rule in a
+  file repeats in Gregorian months. Such a file had a wrong start date before. Write the
+  occurrences as `rdate` or as events of their own, or convert the start with
+  `.withCalendar("iso8601")` if that is what you mean. (#50)
+
 ## 0.4.0 — 2026-12-26
 
 New: Canadian and UK holidays, `RRULE` sets as text, schedules as JSON, fiscal years, meeting
