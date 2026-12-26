@@ -1,6 +1,6 @@
 {
   "name": "@johnhenry/temporals",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Lazy sequences, ranges, intervals, RRULE recurrence, cron, business time, duration formatting and iCalendar import/export, built on the TC39 Temporal API.",
   "type": "module",
   "exports": {

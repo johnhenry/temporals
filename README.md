@@ -152,7 +152,10 @@ Also supported:
   `ruleFromString` rejects a `COUNT`, `INTERVAL` or `BY*` value that is not an integer.
 - **`splitSeries(rule, at)`** → `{ before, after }` for "this and following"
   edits — divides `count`, partitions EXDATE/RDATE, so the two halves reproduce
-  the original. Edit `after` to change this-and-following instances.
+  the original. Edit `after` to change this-and-following instances. `after` starts at
+  `at`, or at an earlier date of the rule when `at` is an extra date (`include`) beside the
+  pattern or was moved by a DST gap; the dates before `at` are then in `after.exclude`. After an edit
+  that moves the dates, leave out what comes before `at`.
 
 `recur.fromString(...)`, `ruleFromString(...)`, and `formatRule(rule)` provide
 RRULE-string interop; the `@johnhenry/temporals/ics` subpath adds `.ics` import/export.
@@ -180,7 +183,8 @@ formatRecurrenceSet(rule);  // the same lines, CRLF, folded at 75 octets
 - Any other property, a second `DTSTART` or `RRULE`, an unreadable value, or a value
   (or `UNTIL`) whose type differs from `DTSTART` throws a `RangeError` naming the line.
 - `formatRecurrenceSet` throws for what the text can't carry exactly: a non-ISO
-  calendar, fractions of a second, the second of two repeated wall-clock times.
+  calendar, fractions of a second, a start at the second of two repeated wall-clock times
+  (an `EXDATE` or `RDATE` there is written in UTC).
   `dstGap` / `dstOverlap` have no RFC 5545 form and are not written.
 - `until` ends the rule, not the extra dates: an `RDATE` after `UNTIL` is still returned.
 - `count` counts the occurrences returned, after `EXDATE` and with `RDATE`, as
@@ -448,7 +452,9 @@ output must be stable), `DTSTAMP` is the time of the call, `UID` and `SUMMARY`
 are escaped as TEXT, and long lines are folded at 75 octets. `fromICS` reads the
 same properties except `DTSTAMP`, unescapes `UID` and `SUMMARY`, and collects
 every `EXDATE` / `RDATE` line of an event. An `EXDATE` in UTC or another time zone than
-`DTSTART` drops the occurrence at that moment. An `RDATE` in UTC is returned in the time zone
+`DTSTART` drops the occurrence at that moment. `toICS` writes an `EXDATE` or `RDATE` in the
+second of two repeated hours (the clock goes back) in UTC, because a local time there means
+the first; `DTSTART` and `DTEND` keep their time zone, so there they read back as the first. An `RDATE` in UTC is returned in the time zone
 of `DTSTART`, one in another time zone as it is. Dates in another calendar are written as
 ISO dates; `toICS` throws a `RangeError` for a rule by month or year whose start is in a
 calendar with other months (such as `hebrew`), because a file's rules repeat in

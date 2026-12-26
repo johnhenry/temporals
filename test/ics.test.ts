@@ -325,3 +325,24 @@ test("icsToSeq: an RDATE in UTC is an occurrence, and no moment comes twice (#52
   // in another zone and at a moment of its own, it keeps its zone
   assert.equal(zoned("RDATE;TZID=Europe/Paris:20260106T210000")[2], "2026-01-06T21:00:00+01:00[Europe/Paris]");
 });
+
+test("toICS: EXDATE and RDATE in the second of two repeated hours keep their moment (#54)", () => {
+  const start = Temporal.ZonedDateTime.from("2026-10-30T01:30[America/New_York]");
+  const first = start.with({ day: 1, month: 11 });
+  const second = first.add({ hours: 1 });
+  assert.equal(second.hour, first.hour);
+  const rrule = "FREQ=DAILY;COUNT=4";
+  const extra = toICS([{ uid: "a", start, rrule, rdate: [first, second] }]);
+  assert.match(extra, /RDATE;TZID=America\/New_York:20261101T013000\r\nRDATE:20261101T063000Z/);
+  assert.deepEqual(icsToSeq(fromICS(extra)[0]!).toArray().map(String), [start, start.add({ days: 1 }), first, second].map(String));
+  const dropped = toICS([{ uid: "a", start, rrule, exdate: [second] }]);
+  assert.match(dropped, /EXDATE:20261101T063000Z/);
+  assert.equal(icsToSeq(fromICS(dropped)[0]!).toArray().map(String)[2], String(first));
+});
+
+test("icsToSeq: an RDATE in UTC for a start without a time zone says what is wrong (#54)", () => {
+  for (const [dtstart, start] of [["DTSTART;VALUE=DATE:20260301", "2026-03-01"], ["DTSTART:20260301T090000", "2026-03-01T09:00:00"]]) {
+    const [event] = fromICS(file("BEGIN:VEVENT", dtstart!, "RRULE:FREQ=DAILY;COUNT=3", "RDATE:20260306T200000Z", "END:VEVENT"));
+    assert.throws(() => icsToSeq(event!), { name: "RangeError", message: new RegExp(`RDATE\\) in UTC needs a start with a time zone; the start is ${start},`) });
+  }
+});
