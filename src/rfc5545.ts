@@ -63,14 +63,26 @@ export function formatDateValue(v: TemporalPoint): { params: string; text: strin
   return { params: "", text: packDateTime((v as Temporal.PlainDateTime).withCalendar("iso8601")) };
 }
 
+/** Whether `v` is the later of the two moments that a repeated local time stands for. */
+function isSecondCopy(v: TemporalPoint): boolean {
+  if (kindOf(v) !== "zoneddatetime") return false;
+  const z = v as Temporal.ZonedDateTime;
+  return z.toPlainDateTime().toZonedDateTime(z.timeZoneId).offsetNanoseconds !== z.offsetNanoseconds;
+}
+
 /**
  * EXDATE / RDATE lines for a list of dates: one line for each distinct set of
  * parameters, since a line's `VALUE` / `TZID` applies to all of its values.
+ *
+ * A local time that occurs twice (the clock goes back) means the first of the two
+ * in a file, so an EXDATE or RDATE at the second is written in UTC. DTSTART and
+ * DTEND keep their zone.
  */
 export function formatDateLines(name: string, dates: readonly TemporalPoint[]): string[] {
   const groups = new Map<string, string[]>();
   for (const d of dates) {
-    const { params, text } = formatDateValue(d);
+    const inUtc = (name === "EXDATE" || name === "RDATE") && isSecondCopy(d);
+    const { params, text } = formatDateValue(inUtc ? (d as Temporal.ZonedDateTime).toInstant() : d);
     const group = groups.get(params);
     if (group) group.push(text);
     else groups.set(params, [text]);

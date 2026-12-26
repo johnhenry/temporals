@@ -155,11 +155,12 @@ function readsBack(point: TemporalPoint, line: string): boolean {
  * and are folded at 75 octets. {@link parseRecurrenceSet} reads it back.
  *
  * A start in the `UTC` zone is written with a `Z`, any other zoned start with
- * `TZID=`; zoned `exclude` / `include` values are written in the start's zone.
+ * `TZID=`; zoned `exclude` / `include` values are written in the start's zone,
+ * or in UTC at the second of two repeated wall-clock times.
  *
  * Throws a `RangeError` for a value the text cannot carry exactly: a calendar
  * other than ISO 8601, a fraction of a second, a year outside 0-9999, the
- * second of two repeated wall-clock times, a kind other than `PlainDate`,
+ * second of two repeated wall-clock times as the start, a kind other than `PlainDate`,
  * `PlainDateTime` and `ZonedDateTime`, or a list value or `until` whose kind
  * differs from the start's. `dstGap` and `dstOverlap` have no RFC 5545 form and
  * are not written.

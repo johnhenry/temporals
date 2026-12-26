@@ -475,6 +475,10 @@ function isTimeBearing(k: ReturnType<typeof kindOf>): boolean {
   return k === "datetime" || k === "zoneddatetime" || k === "time";
 }
 
+/** Whether a rule cannot start on `d`, because it is in a leap month that later periods don't have. */
+const isLeapMonthStart = (d: PlainDate, freq: Frequency): boolean =>
+  d.monthCode.endsWith("L") && (freq === "yearly" || (freq === "monthly" && d.calendarId !== "hebrew"));
+
 function validate(rule: RecurRule): void {
   const k = kindOf(rule.start);
   if (SUB_DAILY.has(rule.freq)) {
@@ -503,7 +507,7 @@ function validate(rule: RecurRule): void {
     // Most years don't have this month (Chinese and Dangi leap months, Hebrew
     // Adar I), so a yearly rule has no date to repeat in them. A monthly rule
     // steps through consecutive months, so from Adar I it is well defined.
-    if (ref.monthCode.endsWith("L") && (rule.freq === "yearly" || ref.calendarId !== "hebrew")) {
+    if (isLeapMonthStart(ref, rule.freq)) {
       throw new RangeError(
         `temporals: a ${rule.freq} recurrence that starts in a leap month (${ref.monthCode}, "${ref.calendarId}" calendar) is unsupported`,
       );
@@ -517,6 +521,11 @@ function validate(rule: RecurRule): void {
   }
   if (rule.count !== undefined && Number.isNaN(rule.count)) {
     throw new RangeError("temporals: recur() count must be a number");
+  }
+  if (k !== "zoneddatetime" && rule.include?.some((d) => kindOf(d) === "instant")) {
+    throw new RangeError(
+      `temporals: an extra date (include, RDATE) in UTC needs a start with a time zone; the start is ${rule.start}, without one`,
+    );
   }
   // These parts have no meaning at these frequencies (RFC 5545 section 3.3.10) and
   // used to be dropped without notice.
@@ -631,6 +640,9 @@ function* ruleStreamGen<T extends TemporalPoint>(rule: RecurRule<T>): Generator<
   }
 }
 
+const ruleDates = <T extends TemporalPoint>(rule: RecurRule<T>): Generator<T> =>
+  SUB_DAILY.has(rule.freq) ? subDailyGen(rule) : ruleStreamGen(rule);
+
 /** Equal for two points that are the same occurrence: the moment if they have one, else kind and value. */
 function occurrenceKey(p: TemporalPoint): string {
   const k = kindOf(p);
@@ -696,10 +708,73 @@ function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRul
  */
 export function recur<T extends TemporalPoint>(rule: RecurRule<T>): Seq<T> {
   validate(rule);
-  const source = SUB_DAILY.has(rule.freq)
-    ? () => subDailyGen(rule)
-    : () => ruleStreamGen<T>(rule);
-  return new Seq<T>(() => postProcess(source(), rule));
+  return new Seq<T>(() => postProcess(ruleDates(rule), rule));
+}
+
+/** Whether a rule date may have been moved out of a DST gap: its wall time is then not the one the rule repeats. */
+function mayBeMoved(o: Temporal.ZonedDateTime, rule: RecurRule): boolean {
+  const gap = o.offsetNanoseconds - o.subtract({ hours: 24 }).offsetNanoseconds;
+  if (gap <= 0 || rule.dstGap === "skip") return false;
+  const wall = o.toPlainDateTime().subtract({ nanoseconds: gap });
+  const start = rule.start as Temporal.ZonedDateTime;
+  const fits = (by: number[] | undefined, unit: "hour" | "minute" | "second") => (by?.length ? by : [start[unit]]).includes(wall[unit]);
+  return (
+    wall.toZonedDateTime(o.timeZoneId).epochNanoseconds === o.epochNanoseconds &&
+    fits(rule.byHour, "hour") && fits(rule.byMinute, "minute") && fits(rule.bySecond, "second")
+  );
+}
+
+/** Whether `rule` with the rule date `o` as its start gives the same dates from `o` on. */
+function canRestartAt(o: TemporalPoint, rule: RecurRule): boolean {
+  if (SUB_DAILY.has(rule.freq)) return true;
+  if (isLeapMonthStart(datePart(o), rule.freq)) return false;
+  if (kindOf(o) === "zoneddatetime" && mayBeMoved(o as Temporal.ZonedDateTime, rule)) return false;
+  if (!rule.byWeekNo?.length) return true;
+  // Around New Year the week can belong to another year than the date, and the years are counted from the date's.
+  const { year, yearOfWeek } = datePart(o);
+  return year === yearOfWeek || (year < yearOfWeek! && (rule.interval ?? 1) === 1);
+}
+
+/**
+ * Whether `rule` gives the same dates from `at` on when it starts there, for an
+ * `at` that is not one of its dates: every period counts, and the rule takes
+ * nothing from its start that differs in `at`.
+ */
+function repeatsFrom(at: TemporalPoint, rule: RecurRule): boolean {
+  if (SUB_DAILY.has(rule.freq) || (rule.interval ?? 1) !== 1 || !canRestartAt(at, rule)) return false;
+  const { byWeekday, byMonthDay, byYearDay } = rule;
+  const byDay =
+    rule.freq === "daily" || byWeekday?.length || (rule.freq !== "weekly" && byMonthDay?.length) || (rule.freq === "yearly" && byYearDay?.length);
+  const [a, b] = [at, rule.start].map((p) => {
+    const d = datePart(p);
+    const zone = (p as { timeZoneId?: string }).timeZoneId;
+    if (kindOf(p) === "date") return [d.calendarId, zone];
+    const t = (p as Temporal.PlainDateTime).toPlainTime();
+    const time = t.with({
+      hour: rule.byHour?.length ? 0 : t.hour,
+      minute: rule.byMinute?.length ? 0 : t.minute,
+      second: rule.bySecond?.length ? 0 : t.second,
+    });
+    return [d.calendarId, zone, time];
+  });
+  return !!byDay && String(a) === String(b) && !datePart(at).monthCode.endsWith("L");
+}
+
+/**
+ * Whether `after` can start at `at`, an extra date after `until`. No date of the
+ * rule is left then, so its pattern does not matter, and with an earlier start a
+ * later `until` would bring back old dates. But the rule still has to be valid
+ * from there and find dates: a filter with an interval can miss every one.
+ */
+function endedRuleCanStartAt(at: TemporalPoint, rule: RecurRule): boolean {
+  const { byWeekday, byMonth, byMonthDay, byYearDay, byWeekNo } = rule;
+  const filtered = [byWeekday, byMonth, byMonthDay, byYearDay, byWeekNo].some((l) => l?.length);
+  const place = (p: TemporalPoint) => {
+    const { timeZoneId, calendarId } = p as { timeZoneId?: string; calendarId?: string };
+    return `${timeZoneId} ${calendarId}`;
+  };
+  const inLeapMonth = (at as { monthCode?: string }).monthCode?.endsWith("L") ?? false;
+  return place(at) === place(rule.start) && !inLeapMonth && ((rule.interval ?? 1) === 1 || !filtered);
 }
 
 /**
@@ -710,6 +785,14 @@ export function recur<T extends TemporalPoint>(rule: RecurRule<T>): Seq<T> {
  *
  * `count` is divided so the two halves reproduce the original set, and
  * EXDATE (`exclude`) / RDATE (`include`) entries are partitioned across the cut.
+ *
+ * `after` starts at `at`, unless the rule does not repeat from there: `at` is an
+ * extra date (`include`) beside the pattern, a DST gap moved it, or it is in a
+ * leap month in which the rule cannot start. Then `after` starts at an earlier
+ * date of the rule, and its `exclude` has the dates before `at`. An edit of such an
+ * `after` (another `byHour`, a smaller `interval`, a later `until`, a moved
+ * `start`) can bring back a date before `at`, which also uses up one of `count`.
+ * If `after.start` is before `at`, look at the first dates after an edit.
  *
  * ```ts
  * const { before, after } = splitSeries(rule, thatTuesday);
@@ -736,8 +819,23 @@ export function splitSeries<T extends TemporalPoint>(
 
   // `before` ends exactly at the count of occurrences before `at`.
   const before: RecurRule<T> = { ...rule, count: kBefore, until: undefined };
-  // `after` resumes at `at`, carrying the remaining count (or the original UNTIL).
-  const after: RecurRule<T> = { ...rule, start: at };
+  const pastUntil = rule.until !== undefined && cmp(at, rule.until) > 0;
+  if (pastUntil) {
+    // `at` is an extra date after the end of the rule, so that end already bounds `before`.
+    before.until = rule.until;
+    before.count = undefined;
+  }
+  // `after` resumes at `at`, or at the last date before it that keeps the pattern,
+  // carrying the remaining count (or the original UNTIL).
+  const end = pastUntil ? rule.until! : at;
+  const ofRule = new Seq<T>(() => ruleDates(rule)).takeWhile((o) => cmp(o, end) <= 0).toArray();
+  const last = ofRule.at(-1);
+  const extra = last === undefined || cmp(last, at) !== 0;
+  let i = ofRule.length - 1;
+  while (i >= 0 && !canRestartAt(ofRule[i]!, rule)) i--;
+  const startsAtCut = pastUntil ? endedRuleCanStartAt(at, rule) : extra && repeatsFrom(at, rule);
+  const after: RecurRule<T> = { ...rule, start: startsAtCut ? at : (ofRule[i] ?? rule.start) };
+  const skipped = startsAtCut ? [] : ofRule.slice(Math.max(i, 0)).filter((o) => cmp(o, at) < 0);
   if (rule.count !== undefined) after.count = Math.max(0, rule.count - kBefore);
 
   if (rule.include) {
@@ -748,6 +846,7 @@ export function splitSeries<T extends TemporalPoint>(
     before.exclude = rule.exclude.filter((d) => cmp(d, at) < 0);
     after.exclude = rule.exclude.filter((d) => cmp(d, at) >= 0);
   }
+  if (skipped.length > 0) after.exclude = [...skipped, ...(after.exclude ?? [])];
   return { before, after };
 }
 

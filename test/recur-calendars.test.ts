@@ -204,3 +204,24 @@ test("byYearDay -1 is day 354 or 355 of an Islamic year, for yearly and daily ru
     expected.map(String),
   );
 });
+
+test("splitSeries: a cut in a leap month in which the rule cannot start (#54)", () => {
+  const check = (rule: RecurRule<Temporal.PlainDate>, n: number) => {
+    const all = recur(rule).take(n).toArray();
+    const cuts = all.filter((d) => d.monthCode.endsWith("L"));
+    assert.ok(cuts.length > 0);
+    for (const at of cuts) {
+      const i = all.indexOf(at);
+      const { before, after } = splitSeries(rule, at);
+      assert.deepEqual(recur(before).toArray().map(String), all.slice(0, i).map(String));
+      assert.deepEqual(recur(after).take(n - i).toArray().map(String), all.slice(i).map(String));
+    }
+    return splitSeries(rule, cuts[0]!).after;
+  };
+  check({ start: D("2025-03-01", "chinese"), freq: "monthly", byMonthDay: [1, 15] }, 24);
+  check({ start: D("2025-03-01", "dangi"), freq: "yearly", byMonthDay: [3] }, 24);
+  check({ start: D("2023-10-01", "hebrew"), freq: "yearly", byWeekday: ["MO"] }, 40);
+  // a monthly rule can start in Adar I, so nothing is before the cut
+  const after = check({ start: D("2023-10-01", "hebrew"), freq: "monthly", byMonthDay: [5] }, 12);
+  assert.equal(after.exclude, undefined);
+});

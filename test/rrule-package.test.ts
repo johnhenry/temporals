@@ -26,9 +26,9 @@ const rules = fc.record({
   byday: fc.option(fc.uniqueArray(fc.constantFrom("MO", "TU", "WE", "TH", "FR", "SA", "SU"), { minLength: 1, maxLength: 4 })),
 });
 
-test("EXDATE and RDATE sets give the same occurrences as the rrule package (#51, #52)", () => {
+test("EXDATE and RDATE sets give the same occurrences as the rrule package (#51, #52)", async () => {
   const same = { EXDATE: 0, RDATE: 0 }; // values at the moment of an occurrence
-  fc.assert(
+  await fc.assert(
     fc.property(
       rules,
       fc.constantFrom(...ZONES),

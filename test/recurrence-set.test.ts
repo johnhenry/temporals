@@ -230,6 +230,16 @@ test("parse: UNTIL must have the form that goes with DTSTART", () => {
   }
 });
 
+test("format: EXDATE and RDATE in the second of two repeated hours are written in UTC (#54)", () => {
+  const second = Temporal.ZonedDateTime.from("2026-11-01T01:30-05:00[America/New_York]");
+  const start = NY("2026-10-31T01:30");
+  for (const name of ["exclude", "include"] as const) {
+    const text = formatRecurrenceSet({ freq: "daily", count: 3, start, [name]: [second] });
+    assert.match(text, /DATE:20261101T063000Z/);
+    assert.deepEqual(parseRecurrenceSet(text)[name]!.map(String), [String(second)]);
+  }
+});
+
 test("format: refuses what the text cannot carry exactly", () => {
   const daily = { freq: "daily" as const, count: 2 };
   const bad = (rule: RecurRule, ...parts: string[]) => throws(() => formatRecurrenceSet(rule), ...parts);
@@ -239,7 +249,6 @@ test("format: refuses what the text cannot carry exactly", () => {
   // the second 01:30 on the fall-back day
   const second = Temporal.ZonedDateTime.from("2026-11-01T01:30-05:00[America/New_York]");
   bad({ ...daily, start: second }, "DTSTART 2026-11-01T01:30:00-05:00");
-  bad({ ...daily, start: NY("2026-10-31T01:30"), exclude: [second] }, "EXDATE 2026-11-01T01:30:00-05:00");
   bad({ ...daily, start: D("2026-01-01"), include: [DT("2026-01-01T09:00")] }, "RDATE 2026-01-01T09:00:00", "differs");
   bad({ freq: "daily", start: DT("2026-01-01T09:00"), until: D("2026-01-02") }, "UNTIL 2026-01-02");
 });

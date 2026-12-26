@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.2 — 2026-12-26
+
+- Fix: `splitSeries` at an extra date (`include`, `RDATE`) keeps the pattern of the rule. The
+  `after` half used to start its pattern at that date: every 2 days, cut at a date in between,
+  went on with the other days. The same for a cut at an occurrence that a DST gap had moved, and
+  for some rules by week number around New Year. In these cases `after.start` is an earlier date
+  of the rule, and `after.exclude` has the dates from there to the cut. Some cuts at an extra
+  date that were right before start earlier now too. Editing an `after` that starts before the
+  cut (another `byHour`, a smaller `interval`, a later `until`, a moved `start`) can bring back a
+  date before the cut, which also uses up one of `count`. (#54)
+- Fix: `splitSeries` at an occurrence in a leap month in which the rule cannot start (Chinese and
+  Dangi calendars, Hebrew Adar I in a `yearly` rule) gives an `after` half that works; `recur`
+  used to throw for it. (#54)
+- Fix: `splitSeries` at an extra date after `until`: the `before` half no longer goes on after
+  `until`. (#54)
+- Fix: `toICS` writes an `EXDATE` or `RDATE` in the second of two repeated hours in UTC. It was
+  written as local time, which means the first. `formatRecurrenceSet` does the same; it used to
+  throw for such a date. (#54)
+- An `RDATE` in UTC, or an `Instant` in `include`, for a start without a time zone still throws
+  a `RangeError`, but it now says what is wrong, and does so when the sequence is made. (#54)
+
 ## 0.4.1 — 2026-12-26
 
 - Fix: an `EXDATE` in UTC, or in another time zone than `DTSTART`, drops the occurrence at that
