@@ -51,16 +51,16 @@ export function formatUntil(until: TemporalPoint): string {
 /** Quote a parameter value that contains `:`, `;` or `,` (RFC 5545 section 3.2). */
 const paramValue = (v: string) => (/[:;,]/.test(v) ? `"${v}"` : v);
 
-/** Property params + value text for a Temporal point. */
+/** Property params + value text for a Temporal point, in the ISO calendar, the only one a file can have. */
 export function formatDateValue(v: TemporalPoint): { params: string; text: string } {
   const k = kindOf(v);
-  if (k === "date") return { params: ";VALUE=DATE", text: packDate(v as Temporal.PlainDate) };
+  if (k === "date") return { params: ";VALUE=DATE", text: packDate((v as Temporal.PlainDate).withCalendar("iso8601")) };
   if (k === "zoneddatetime") {
     const z = v as Temporal.ZonedDateTime;
-    return { params: `;TZID=${paramValue(z.timeZoneId)}`, text: packDateTime(z.toPlainDateTime()) };
+    return { params: `;TZID=${paramValue(z.timeZoneId)}`, text: packDateTime(z.toPlainDateTime().withCalendar("iso8601")) };
   }
   if (k === "instant") return { params: "", text: packInstant(v as Temporal.Instant) };
-  return { params: "", text: packDateTime(v as Temporal.PlainDateTime) };
+  return { params: "", text: packDateTime((v as Temporal.PlainDateTime).withCalendar("iso8601")) };
 }
 
 /**

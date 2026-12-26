@@ -43,7 +43,7 @@ export interface RecurRule<T extends TemporalPoint = TemporalPoint> {
   freq: Frequency;
   /** Period multiplier; default 1. */
   interval?: number;
-  /** Stop after this many instances. */
+  /** Stop after this many instances; 0 gives none. */
   count?: number;
   /** Stop at this point, inclusive. */
   until?: T;
@@ -74,9 +74,18 @@ export interface RecurRule<T extends TemporalPoint = TemporalPoint> {
   bySetPos?: number[];
   /** Week start for WEEKLY expansion; default `"MO"`. */
   weekStart?: Weekday;
-  /** Extra one-off occurrences to merge in (RFC 5545 RDATE). */
+  /**
+   * Extra one-off occurrences to merge in (RFC 5545 RDATE). With a
+   * `ZonedDateTime` start, one at the moment of another occurrence is not a
+   * second one, whatever its time zone. An `Instant` (a UTC value from
+   * `fromICS`) is returned in the time zone of the start.
+   */
   include?: T[];
-  /** Occurrences to remove (RFC 5545 EXDATE), matched by value. */
+  /**
+   * Occurrences to remove (RFC 5545 EXDATE), matched by value. With a
+   * `ZonedDateTime` start they are matched by moment, so the same moment in
+   * another time zone counts too, and so does an `Instant` (a UTC value from `fromICS`).
+   */
   exclude?: T[];
   /** For `ZonedDateTime` starts: a wall time in a spring-forward gap — `"fire"` (shift forward, default) or `"skip"`. */
   dstGap?: "fire" | "skip";
@@ -622,6 +631,19 @@ function* ruleStreamGen<T extends TemporalPoint>(rule: RecurRule<T>): Generator<
   }
 }
 
+/** Equal for two points that are the same occurrence: the moment if they have one, else kind and value. */
+function occurrenceKey(p: TemporalPoint): string {
+  const k = kindOf(p);
+  return k === "zoneddatetime" || k === "instant" ? String((p as Temporal.Instant).epochNanoseconds) : key(p);
+}
+
+/** An `Instant` in the zone and calendar of a zoned `start`; any other point as it is. */
+function inZoneOf<T extends TemporalPoint>(p: T, start: T): T {
+  if (kindOf(p) !== "instant" || kindOf(start) !== "zoneddatetime") return p;
+  const { timeZoneId, calendarId } = start as Temporal.ZonedDateTime;
+  return (p as Temporal.Instant).toZonedDateTimeISO(timeZoneId).withCalendar(calendarId) as T;
+}
+
 /**
  * Merge the rule stream with RDATE extras, drop EXDATE matches and duplicates,
  * and apply `until` / `count`. `until` ends the rule only: as in RFC 5545, an
@@ -629,9 +651,13 @@ function* ruleStreamGen<T extends TemporalPoint>(rule: RecurRule<T>): Generator<
  */
 function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRule<T>): Generator<T> {
   const start = rule.start;
-  const exSet = new Set((rule.exclude ?? []).map((d) => key(d)));
-  const extras = (rule.include ?? []).filter((d) => cmp(d, start) >= 0).sort((a, b) => cmp(a, b));
+  const exSet = new Set((rule.exclude ?? []).map(occurrenceKey));
+  const extras = (rule.include ?? [])
+    .map((d) => inZoneOf(d, start))
+    .filter((d) => cmp(d, start) >= 0)
+    .sort((a, b) => cmp(a, b));
   const { until, count } = rule;
+  if (count !== undefined && count <= 0) return;
   let ei = 0;
   let emitted = 0;
   let lastKey: string | undefined;
@@ -655,8 +681,8 @@ function* postProcess<T extends TemporalPoint>(base: Iterator<T>, rule: RecurRul
     if (fromRule) nr = base.next();
     else ei++;
 
-    const kk = key(v);
-    if (exSet.has(kk) || kk === lastKey) continue; // EXDATE or adjacent duplicate (RDATE == rule)
+    const kk = occurrenceKey(v);
+    if (kk === lastKey || exSet.has(kk)) continue; // EXDATE or adjacent duplicate (RDATE == rule)
     lastKey = kk;
     yield v;
     if (count !== undefined && ++emitted >= count) return;

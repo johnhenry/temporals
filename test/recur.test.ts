@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Temporal } from "temporal-polyfill";
-import { recur, recurFromString, ruleFromString, formatRule, recurBuilder } from "../src/index.js";
+import { recur, recurFromString, ruleFromString, formatRule, recurBuilder, splitSeries, type RecurRule } from "../src/index.js";
 
 const D = (s: string) => Temporal.PlainDate.from(s);
 const strs = (it: Iterable<{ toString(): string }>) => [...it].map((x) => x.toString());
@@ -206,4 +206,31 @@ test("ruleFromString: UNTIL without a DTSTART throws a clear RangeError, not a r
     () => ruleFromString("FREQ=DAILY;UNTIL=20260101T000000Z", undefined as never),
     (err: unknown) => err instanceof RangeError && /UNTIL.*no DTSTART/.test((err as Error).message),
   );
+});
+
+test("recur: count 0 gives no occurrences, and splitSeries at the first one an empty half (#50, #51)", () => {
+  const start = Temporal.PlainDate.from("2026-01-05");
+  assert.deepEqual(recur({ start, freq: "daily", count: 0 }).toArray(), []);
+  assert.deepEqual(recur({ start, freq: "daily", count: 0, include: [start.add({ days: 3 })] }).toArray(), []);
+  assert.deepEqual(recurFromString("FREQ=DAILY;COUNT=0", start).toArray(), []);
+  const rule = { start, freq: "daily" as const, count: 3 };
+  const { before, after } = splitSeries(rule, start);
+  assert.deepEqual(recur(before).toArray(), []);
+  assert.deepEqual(recur(after).toArray().map(String), recur(rule).toArray().map(String));
+});
+
+test("recur: exclude compares moments for a ZonedDateTime start, also in splitSeries (#51)", () => {
+  const start = Temporal.ZonedDateTime.from("2026-01-05T09:00[America/New_York]");
+  const second = start.add({ days: 1 });
+  const third = start.add({ days: 2 });
+  // An `Instant` is what `fromICS` gives for a UTC value.
+  const exclude = [second.withTimeZone("Asia/Tokyo"), third.toInstant() as unknown as Temporal.ZonedDateTime];
+  const rule = { start, freq: "daily" as const, until: start.add({ days: 4 }), exclude };
+  const dates = (r: RecurRule<Temporal.ZonedDateTime>) => recur(r).toArray().map((z) => z.toPlainDate().toString());
+  assert.deepEqual(dates(rule), ["2026-01-05", "2026-01-08", "2026-01-09"]);
+  const { before, after } = splitSeries(rule, start.add({ days: 3 }));
+  assert.deepEqual([...dates(before), ...dates(after)], dates(rule));
+  // An extra date is dropped by the same moment too.
+  const extra = start.add({ hours: 3 });
+  assert.deepEqual(dates({ start, freq: "daily", count: 1, include: [extra], exclude: [start, extra.withTimeZone("UTC")] }), ["2026-01-06"]);
 });

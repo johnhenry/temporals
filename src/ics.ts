@@ -46,6 +46,22 @@ function unescapeText(text: string): string {
   return text.replace(/\\([\s\S])/g, (_, c: string) => (c === "n" || c === "N" ? "\n" : c));
 }
 
+/** Calendars whose months and days are those of the ISO calendar. */
+const ISO_MONTHS = new Set(["iso8601", "gregory", "buddhist", "japanese", "roc"]);
+
+/**
+ * A file's rule repeats in Gregorian months and years. One for a start in, say, the
+ * Hebrew calendar would repeat on other dates than `recur` gives.
+ */
+function checkRuleCalendar(rrule: string, start: TemporalPoint): void {
+  const calendar = (start as { calendarId?: string }).calendarId ?? "iso8601";
+  if (ISO_MONTHS.has(calendar) || !/(^|;)\s*(FREQ\s*=\s*(MONTHLY|YEARLY)|BYMONTH|BYMONTHDAY|BYYEARDAY)\b/i.test(rrule)) return;
+  throw new RangeError(
+    `temporals: toICS cannot write "${rrule}" for a start in the "${calendar}" calendar: an .ics rule repeats in Gregorian months. ` +
+      `Write the occurrences as events or rdate, or convert the start with .withCalendar("iso8601")`,
+  );
+}
+
 function randomUid(): string {
   const c = (globalThis as unknown as { crypto?: { randomUUID?: () => string } }).crypto;
   const id =
@@ -62,6 +78,10 @@ function randomUid(): string {
  * without a `uid` is given a random one (pass `uid` for stable output), and
  * `DTSTAMP` is the time of the call. `UID` and `SUMMARY` are escaped as TEXT,
  * and lines longer than 75 octets are folded.
+ *
+ * Dates are written in the ISO calendar. A rule that repeats by month or year
+ * throws a `RangeError` when the start is in a calendar with other months, such
+ * as `hebrew`: the file could not say it.
  */
 export function toICS(events: ICSEvent[]): string {
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//temporals//EN", "CALSCALE:GREGORIAN"];
@@ -76,6 +96,7 @@ export function toICS(events: ICSEvent[]): string {
     if (e.rrule) {
       const rrule = typeof e.rrule === "string" ? e.rrule.replace(/^RRULE:/i, "") : formatRule(e.rrule);
       if (/[\r\n]/.test(rrule)) throw new RangeError("temporals: an RRULE string must not contain a line break");
+      checkRuleCalendar(rrule, e.start);
       lines.push(`RRULE:${rrule}`);
     }
     if (e.exdate) lines.push(...formatDateLines("EXDATE", e.exdate));
@@ -86,7 +107,13 @@ export function toICS(events: ICSEvent[]): string {
   return joinLines(lines);
 }
 
-/** Parse an iCalendar string into events (Temporal values, RRULE as a string). */
+/**
+ * Parse an iCalendar string into events (Temporal values, RRULE as a string).
+ *
+ * In a broken file, a component inside an event that is never closed (a
+ * `BEGIN:VALARM` without its `END`) ends with the event, and what follows it there
+ * is taken for a part of it. An event that is never closed is left out.
+ */
 export function fromICS(text: string): ICSEvent[] {
   const events: ICSEvent[] = [];
   let cur: ICSEvent | null = null;
@@ -95,21 +122,19 @@ export function fromICS(text: string): ICSEvent[] {
   let nested = 0;
 
   for (const line of splitLines(text)) {
+    if (line === "BEGIN:VEVENT" || line === "END:VEVENT") {
+      // Events don't nest, so this also ends whatever was left open in the one before.
+      if (cur && line === "END:VEVENT") events.push(cur);
+      cur = line === "BEGIN:VEVENT" ? { start: undefined as unknown as TemporalPoint } : null;
+      nested = 0;
+      continue;
+    }
     if (cur && /^BEGIN:/i.test(line)) {
       nested++;
       continue;
     }
     if (nested > 0) {
       if (/^END:/i.test(line)) nested--;
-      continue;
-    }
-    if (line === "BEGIN:VEVENT") {
-      cur = { start: undefined as unknown as TemporalPoint };
-      continue;
-    }
-    if (line === "END:VEVENT") {
-      if (cur) events.push(cur);
-      cur = null;
       continue;
     }
     if (!cur || !line.includes(":")) continue;
