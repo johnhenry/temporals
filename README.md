@@ -143,7 +143,7 @@ Also supported:
   time zone, or as an `Instant`, drops the occurrence too. An `include` date at the moment of
   another occurrence is not returned twice.
 - **DST policy** for `ZonedDateTime` starts — `dstGap: "fire" | "skip"`,
-  `dstOverlap: "first" | "second"` (same knobs as cron).
+  `dstOverlap: "first" | "second"` ([what each does](#dst-gaps-and-overlaps)).
 - Month/year stepping is **calendar-aware** (correct across Hebrew leap years,
   Islamic, Persian, … — see Scope & limitations).
 - Impossible rules **throw** rather than silently stopping, and so do parts a
@@ -236,13 +236,19 @@ syntax — `*`, `?`, ranges, steps, lists, names (`JAN`, `MON`, …); `@daily`/
 `@hourly` macros; an optional leading seconds field; and **Quartz day specials**:
 `L` / `L-n` / `LW` / `nW` (day-of-month) and `dL` / `d#n` (day-of-week).
 
-DST policy is explicit: `dstGap: "fire"` (default, shift forward) or `"skip"`;
-`dstOverlap: "first"` (default) or `"second"`. Also `parseCron`, `describeCron`
-(humaniser), and best-effort converters:
+Also `parseCron`, `describeCron` (humaniser), and best-effort converters:
 
 - `cronToRule(expr, start) → RecurRule | null` — cron → RRULE (lossy; returns `null` rather than guess; `L`/`#` map to RRULE `nth`/last)
 - `ruleToCron(rule) → string | null` — RRULE → cron (5-field standard). Returns `null` for non-representable rules (intervals ≠ 1, sub-daily, bySetPos, byWeekNo, byYearDay, unsupported `nth` values).
 - `ruleToCronDetailed(rule) → { cron: string | null, reason?: string }` — like `ruleToCron`, but explains *why* a conversion failed (e.g., "needs byHour", "interval must be 1"). Use this to tell users what to change in their recurrence rule.
+
+#### DST gaps and overlaps
+
+The policy is explicit, here and in `recur`: `dstGap: "fire"` (default, shift forward) or
+`"skip"`; `dstOverlap: "first"` (default) or `"second"`. This is what a daily job in the
+skipped or repeated hour does under each setting:
+
+![Animation of two days in New York. On 8 March 2026 the clock goes from 01:00 to 03:00: a daily 02:30 job runs at 03:30 with dstGap "fire" and does not run with dstGap "skip". On 1 November 2026 the hour from 01:00 comes twice: a daily 01:30 job runs once, at 01:30-04:00 with dstOverlap "first" and at 01:30-05:00 with dstOverlap "second".](https://opensource.johnhenry.me/temporals/dst.gif)
 
 ### `Schedule` — one interface for cron, RRULE, and ranges
 
