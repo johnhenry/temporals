@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Temporal } from "temporal-polyfill";
-import { recur, recurFromString, ruleFromString, formatRule, recurBuilder, splitSeries, type RecurRule } from "../src/index.js";
+import { recur, recurFromString, ruleFromString, formatRule, recurBuilder, splitSeries, type RecurFn, type RecurRule } from "../src/index.js";
 
 const D = (s: string) => Temporal.PlainDate.from(s);
 const strs = (it: Iterable<{ toString(): string }>) => [...it].map((x) => x.toString());
@@ -112,6 +112,14 @@ test("recur: works on ZonedDateTime, preserving wall-clock time", () => {
   }).toArray();
   assert.deepEqual(out.map((z) => z.toPlainDate().toString()), ["2026-01-13", "2026-02-10"]);
   assert.equal(out[0]!.toPlainTime().toString(), "09:30:00");
+});
+
+test("recur.fromString: is recurFromString, also for TypeScript (#57)", () => {
+  // `npm run typecheck` checks this file, so both assignments are type tests as well.
+  const typed: RecurFn = recur;
+  const dates: Temporal.PlainDate[] = recur.fromString("FREQ=DAILY;COUNT=2", D("2026-01-01")).toArray();
+  assert.deepEqual(dates.map(String), ["2026-01-01", "2026-01-02"]);
+  assert.equal(typed.fromString, recurFromString);
 });
 
 test("recurFromString: round-trips a canonical RRULE", () => {
